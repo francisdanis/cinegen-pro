@@ -1,19 +1,22 @@
 import { useState, useRef } from "react";
-import { Clock, Play, Volume2, VolumeX, Trash2, MoreVertical } from "lucide-react";
+import { Clock, Play, Volume2, VolumeX, Trash2, MoreVertical, Star, Loader2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
-import { Template } from "@/lib/api";
+import { Template, updateTemplateFeatured } from "@/lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 
 interface TemplateCardProps {
   template: Template;
   onSelect?: (template: Template) => void;
   onDelete?: (template: Template) => void;
+  onUpdate?: () => void;
   formatDuration: (seconds: number) => string;
   featured?: boolean;
   isAdmin?: boolean;
@@ -23,12 +26,14 @@ export const TemplateCard = ({
   template, 
   onSelect, 
   onDelete,
+  onUpdate,
   formatDuration, 
   featured,
   isAdmin 
 }: TemplateCardProps) => {
   const [isHovering, setIsHovering] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [togglingFeatured, setTogglingFeatured] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const handleMouseEnter = () => {
@@ -60,6 +65,20 @@ export const TemplateCard = ({
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
     onDelete?.(template);
+  };
+
+  const handleToggleFeatured = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setTogglingFeatured(true);
+    try {
+      await updateTemplateFeatured(template.id, !template.featured);
+      toast.success(template.featured ? "Removed from featured" : "Marked as featured");
+      onUpdate?.();
+    } catch {
+      toast.error("Failed to update template");
+    } finally {
+      setTogglingFeatured(false);
+    }
   };
 
   return (
@@ -135,6 +154,15 @@ export const TemplateCard = ({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={handleToggleFeatured} disabled={togglingFeatured}>
+                  {togglingFeatured ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Star className={`w-4 h-4 mr-2 ${template.featured ? 'fill-amber-400 text-amber-400' : ''}`} />
+                  )}
+                  {template.featured ? "Remove from Featured" : "Mark as Featured"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem 
                   className="text-destructive"
                   onClick={handleDelete}

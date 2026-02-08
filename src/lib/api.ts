@@ -118,6 +118,15 @@ export const deleteTemplate = async (id: string): Promise<void> => {
   if (error) throw error;
 };
 
+export const updateTemplateFeatured = async (id: string, featured: boolean): Promise<void> => {
+  const { error } = await supabase
+    .from('templates')
+    .update({ featured })
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
 // Generations
 export const fetchGenerations = async (): Promise<Generation[]> => {
   const { data, error } = await supabase

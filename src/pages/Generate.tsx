@@ -12,7 +12,8 @@ import {
   Film,
   Play,
   Loader2,
-  Bell
+  Bell,
+  Eye
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import { MergeAnimation } from "@/components/ui/MergeAnimation";
 import { AudioRecorder } from "@/components/ui/AudioRecorder";
 import { VoicePreview } from "@/components/ui/VoicePreview";
 import { TimeEstimate } from "@/components/ui/TimeEstimate";
+import { VideoPreviewModal } from "@/components/video/VideoPreviewModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
@@ -62,6 +64,7 @@ export const Generate = () => {
   const [recordedAudio, setRecordedAudio] = useState<{ blob: Blob; duration: number } | null>(null);
   const [generationId, setGenerationId] = useState<string | null>(null);
   const [generationStartTime, setGenerationStartTime] = useState<number>(0);
+  const [showVideoPreview, setShowVideoPreview] = useState(false);
   
   // Subscribe to realtime updates for the current generation
   const realtimeGeneration = useRealtimeGeneration(generationId);
@@ -272,25 +275,44 @@ export const Generate = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {templates.map((template) => (
-                <button
+                <div
                   key={template.id}
-                  onClick={() => setSelectedTemplate(template)}
-                  className={`rounded-xl border-2 overflow-hidden transition-all ${
+                  className={`rounded-xl border-2 overflow-hidden transition-all cursor-pointer ${
                     selectedTemplate?.id === template.id
                       ? "border-primary ring-2 ring-primary/30"
                       : "border-border hover:border-primary/30"
                   }`}
+                  onClick={() => setSelectedTemplate(template)}
                 >
-                  <div className="relative aspect-video">
+                  <div className="relative aspect-video group">
                     <img
                       src={template.thumbnail_url}
                       alt={template.name}
                       className="w-full h-full object-cover"
                     />
+                    {/* Preview button overlay */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTemplate(template);
+                        setShowVideoPreview(true);
+                      }}
+                      className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
+                    >
+                      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/90 text-primary-foreground text-sm font-medium">
+                        <Eye className="w-4 h-4" />
+                        Preview Video
+                      </div>
+                    </button>
                     <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/70 backdrop-blur-sm flex items-center gap-1">
                       <Clock className="w-3 h-3 text-amber-400" />
                       <span className="text-xs font-medium text-white">{template.duration}s</span>
                     </div>
+                    {selectedTemplate?.id === template.id && (
+                      <div className="absolute top-2 right-2">
+                        <Check className="w-6 h-6 text-primary bg-white rounded-full p-0.5" />
+                      </div>
+                    )}
                   </div>
                   <div className="p-3 bg-card">
                     <p className="font-medium text-foreground">{template.name}</p>
@@ -298,7 +320,7 @@ export const Generate = () => {
                       ⏱️ Limit: {template.duration}s
                     </p>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
 
@@ -642,6 +664,13 @@ export const Generate = () => {
           {renderStepContent()}
         </AnimatePresence>
       </div>
+
+      {/* Video Preview Modal */}
+      <VideoPreviewModal
+        template={selectedTemplate}
+        open={showVideoPreview}
+        onOpenChange={setShowVideoPreview}
+      />
     </div>
   );
 };
