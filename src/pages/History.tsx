@@ -21,18 +21,31 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { VideoPlayerModal } from "@/components/video/VideoPlayerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
 import { Generation } from "@/lib/api";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 
 export const History = () => {
   const { user } = useAuth();
-  const { generations, loading } = useRealtimeGenerations(user?.id || null);
+  const { generations, loading, refetch } = useRealtimeGenerations(user?.id || null);
   const [search, setSearch] = useState("");
   const [selectedVideo, setSelectedVideo] = useState<Generation | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Generation | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const filteredGenerations = generations.filter((gen) => {
     const templateName = gen.template?.name || "";
@@ -97,8 +110,30 @@ export const History = () => {
       
       window.URL.revokeObjectURL(blobUrl);
       toast.success("Download complete!");
-    } catch (error) {
+    } catch {
       toast.error("Failed to download video");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    
+    setDeleting(true);
+    try {
+      const { error } = await supabase
+        .from("generations")
+        .delete()
+        .eq("id", deleteTarget.id);
+      
+      if (error) throw error;
+      
+      toast.success("Generation deleted");
+      setDeleteTarget(null);
+      refetch();
+    } catch {
+      toast.error("Failed to delete generation");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -266,7 +301,10 @@ export const History = () => {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem className="text-destructive">
+                      <DropdownMenuItem 
+                        className="text-destructive"
+                        onClick={() => setDeleteTarget(item)}
+                      >
                         <Trash2 className="w-4 h-4 mr-2" />
                         Delete
                       </DropdownMenuItem>
@@ -303,6 +341,36 @@ export const History = () => {
         videoUrl={selectedVideo?.output_url || ""}
         title={`${selectedVideo?.template?.name || "Video"} - ${selectedVideo?.persona?.name || "Persona"}`}
       />
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Generation?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete "{deleteTarget?.template?.name}" generated with {deleteTarget?.persona?.name}. 
+              This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleDelete}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
