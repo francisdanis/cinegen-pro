@@ -1,7 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Clock, Filter, Play, Plus, Search, User, Loader2 } from "lucide-react";
-import { GlassCard } from "@/components/ui/GlassCard";
+import { Filter, Plus, Search, User, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,14 +11,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { CreateTemplateModal } from "@/components/templates/CreateTemplateModal";
+import { TemplateCard } from "@/components/templates/TemplateCard";
 import { fetchTemplates, Template } from "@/lib/api";
 import { toast } from "sonner";
+import { useAdmin } from "@/hooks/useAdmin";
 
 interface TemplatesProps {
   onSelectTemplate?: (template: Template) => void;
 }
 
 export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
+  const { isAdmin } = useAdmin();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -80,13 +82,15 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
           <h1 className="text-3xl font-bold text-foreground">Templates</h1>
           <p className="text-muted-foreground mt-1">Premium video templates for every use case</p>
         </div>
-        <Button
-          onClick={() => setShowCreateModal(true)}
-          className="btn-primary-glow px-6 py-3 rounded-xl flex items-center gap-2"
-        >
-          <Plus className="w-5 h-5" />
-          Create Template
-        </Button>
+        {isAdmin && (
+          <Button
+            onClick={() => setShowCreateModal(true)}
+            className="btn-primary-glow px-6 py-3 rounded-xl flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" />
+            Create Template
+          </Button>
+        )}
       </motion.div>
 
       {/* Filters */}
@@ -226,61 +230,5 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
         onTemplateCreated={loadTemplates}
       />
     </div>
-  );
-};
-
-interface TemplateCardProps {
-  template: Template;
-  onSelect?: (template: Template) => void;
-  formatDuration: (seconds: number) => string;
-  featured?: boolean;
-}
-
-const TemplateCard = ({ template, onSelect, formatDuration, featured }: TemplateCardProps) => {
-  return (
-    <GlassCard
-      hover
-      onClick={() => onSelect?.(template)}
-      className={featured ? "border-accent/30" : ""}
-    >
-      {/* Thumbnail */}
-      <div className="relative aspect-video rounded-lg overflow-hidden mb-4 group">
-        <img
-          src={template.thumbnail_url}
-          alt={template.name}
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-          <div className="w-12 h-12 rounded-full bg-primary/90 flex items-center justify-center">
-            <Play className="w-5 h-5 text-primary-foreground ml-0.5" />
-          </div>
-        </div>
-        
-        {/* Duration Badge */}
-        <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/70 backdrop-blur-sm flex items-center gap-1">
-          <Clock className="w-3 h-3 text-amber-400" />
-          <span className="text-xs font-medium text-white">
-            {formatDuration(template.duration)}
-          </span>
-        </div>
-
-        {featured && (
-          <div className="absolute top-2 left-2 px-2 py-1 rounded-md bg-accent text-accent-foreground text-xs font-medium">
-            Featured
-          </div>
-        )}
-      </div>
-
-      {/* Info */}
-      <h3 className="font-semibold text-foreground mb-1">{template.name}</h3>
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">{template.category}</span>
-        <div className="flex items-center gap-2">
-          <span className="px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs">
-            {template.gender}
-          </span>
-        </div>
-      </div>
-    </GlassCard>
   );
 };
