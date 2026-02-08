@@ -19,12 +19,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { DurationEnforcer } from "@/components/ui/DurationEnforcer";
 import { SmartStepper, Step } from "@/components/ui/SmartStepper";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
+import { AudioRecorder } from "@/components/ui/AudioRecorder";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
+import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
 import { 
   fetchPersonas, 
   fetchTemplates, 
   createGeneration,
+  uploadAudioFile,
   Persona, 
   Template
 } from "@/lib/api";
@@ -51,6 +54,11 @@ export const Generate = () => {
   const [inputMode, setInputMode] = useState<"text" | "audio">("text");
   const [scriptText, setScriptText] = useState("");
   const [estimatedDuration, setEstimatedDuration] = useState(0);
+  const [recordedAudio, setRecordedAudio] = useState<{ blob: Blob; duration: number } | null>(null);
+  const [generationId, setGenerationId] = useState<string | null>(null);
+  
+  // Subscribe to realtime updates for the current generation
+  const realtimeGeneration = useRealtimeGeneration(generationId);
 
   useEffect(() => {
     loadData();
@@ -80,11 +88,17 @@ export const Generate = () => {
 
   const canProceedToTemplate = selectedPersona !== null;
   const canProceedToScript = selectedTemplate !== null;
-  const canGenerate = 
+  const canGenerateText = 
     selectedPersona && 
     selectedTemplate && 
     scriptText.trim() && 
     estimatedDuration <= selectedTemplate.duration;
+  const canGenerateAudio = 
+    selectedPersona && 
+    selectedTemplate && 
+    recordedAudio && 
+    recordedAudio.duration <= selectedTemplate.duration;
+  const canGenerate = inputMode === "text" ? canGenerateText : canGenerateAudio;
 
   const handleStartGeneration = async () => {
     if (!user || !selectedPersona || !selectedTemplate) return;
@@ -92,13 +106,25 @@ export const Generate = () => {
     setWizardStep("generating");
 
     try {
+      // If using recorded audio, upload it first
+      let audioUrl: string | undefined;
+      if (inputMode === "audio" && recordedAudio) {
+        audioUrl = await uploadAudioFile(
+          user.id,
+          recordedAudio.blob,
+          `${Date.now()}-recording.webm`
+        );
+      }
+
       // Create generation record
       const generation = await createGeneration({
         user_id: user.id,
         persona_id: selectedPersona.id,
         template_id: selectedTemplate.id,
-        script_text: scriptText,
+        script_text: inputMode === "text" ? scriptText : null,
       });
+      
+      setGenerationId(generation.id);
 
       // Run the full AI pipeline with real API calls and polling
       await pipeline.runPipeline({
@@ -106,7 +132,8 @@ export const Generate = () => {
         generation,
         persona: selectedPersona,
         template: selectedTemplate,
-        scriptText,
+        scriptText: inputMode === "text" ? scriptText : "",
+        preRecordedAudioUrl: audioUrl,
       });
 
       setWizardStep("complete");
@@ -118,11 +145,17 @@ export const Generate = () => {
     }
   };
 
+  const handleRecordingComplete = (blob: Blob, duration: number) => {
+    setRecordedAudio({ blob, duration });
+  };
+
   const resetWizard = () => {
     setWizardStep("persona");
     setSelectedPersona(null);
     setSelectedTemplate(null);
     setScriptText("");
+    setRecordedAudio(null);
+    setGenerationId(null);
     pipeline.reset();
   };
 
@@ -327,14 +360,17 @@ export const Generate = () => {
                 />
               </div>
             ) : (
-              <div className="text-center py-12 border-2 border-dashed border-border rounded-xl">
-                <button className="w-16 h-16 rounded-full bg-destructive/20 text-destructive flex items-center justify-center mx-auto mb-4 hover:bg-destructive/30 transition-colors">
-                  <Mic className="w-8 h-8" />
-                </button>
-                <p className="text-muted-foreground">Click to start recording</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Max duration: {selectedTemplate?.duration}s
-                </p>
+              <div className="space-y-4">
+                <AudioRecorder
+                  maxDuration={selectedTemplate?.duration || 30}
+                  onRecordingComplete={handleRecordingComplete}
+                />
+                {recordedAudio && (
+                  <div className="flex items-center justify-center gap-2 text-emerald-400 text-sm">
+                    <Check className="w-4 h-4" />
+                    Audio recorded ({Math.round(recordedAudio.duration)}s)
+                  </div>
+                )}
               </div>
             )}
 
@@ -390,14 +426,21 @@ export const Generate = () => {
               templateImage={selectedTemplate?.thumbnail_url || "/placeholder.svg"}
             />
 
-            {/* Smart Stepper */}
+            {/* Smart Stepper - Use realtime data when available */}
             <div className="max-w-3xl mx-auto">
               <SmartStepper
                 steps={generationSteps}
-                currentStep={pipeline.state.step}
-                progress={pipeline.state.progress}
+                currentStep={realtimeGeneration.generation?.progress 
+                  ? Math.floor(realtimeGeneration.generation.progress / 25)
+                  : pipeline.state.step}
+                progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
                 error={pipeline.state.error}
               />
+              {realtimeGeneration.isSubscribed && (
+                <p className="text-xs text-center text-muted-foreground mt-2">
+                  🔴 Live updates enabled
+                </p>
+              )}
             </div>
 
             {/* Cancel Button */}

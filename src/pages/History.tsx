@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { 
   Calendar, 
@@ -21,28 +21,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { fetchGenerations, Generation } from "@/lib/api";
-import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
+import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
+
 
 export const History = () => {
-  const [generations, setGenerations] = useState<Generation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const { generations, loading } = useRealtimeGenerations(user?.id || null);
   const [search, setSearch] = useState("");
-
-  useEffect(() => {
-    loadGenerations();
-  }, []);
-
-  const loadGenerations = async () => {
-    try {
-      const data = await fetchGenerations();
-      setGenerations(data);
-    } catch {
-      toast.error("Failed to load history");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filteredGenerations = generations.filter((gen) => {
     const templateName = gen.template?.name || "";

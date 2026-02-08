@@ -25,6 +25,7 @@ interface PipelineParams {
   persona: Persona;
   template: Template;
   scriptText: string;
+  preRecordedAudioUrl?: string; // If provided, skip voice synthesis
 }
 
 const POLL_INTERVAL = 3000; // 3 seconds
@@ -129,7 +130,7 @@ export const useGenerationPipeline = () => {
   }, []);
 
   const runPipeline = useCallback(async (params: PipelineParams) => {
-    const { userId, generation, persona, template, scriptText } = params;
+    const { userId, generation, persona, template, scriptText, preRecordedAudioUrl } = params;
     abortRef.current = false;
 
     setState({
@@ -141,46 +142,63 @@ export const useGenerationPipeline = () => {
     });
 
     try {
-      // ===== Step 1: Voice Synthesis (0-25%) =====
-      updateProgress(0, 5);
-      await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
-
-      const voiceResult = await synthesizeVoice(scriptText, persona.voice_id || undefined);
-      
-      if (!voiceResult.success) {
-        throw new Error(voiceResult.error || 'Voice synthesis failed');
-      }
-
-      if (abortRef.current) throw new Error('Generation cancelled');
-
-      // Convert base64 audio to blob and upload to storage
       let audioUrl: string | null = null;
-      if (voiceResult.audio_base64) {
-        const audioBlob = base64ToBlob(voiceResult.audio_base64, 'audio/mpeg');
-        const audioFile = new File([audioBlob], `${generation.id}.mp3`, { type: 'audio/mpeg' });
-        
-        // Upload to Supabase storage
-        const { error: uploadError } = await supabase.storage
-          .from('generated-videos')
-          .upload(`audio/${generation.id}.mp3`, audioFile, { upsert: true });
-        
-        if (uploadError) {
-          console.warn('Audio upload warning:', uploadError);
-        }
-        
-        const { data: urlData } = supabase.storage
-          .from('generated-videos')
-          .getPublicUrl(`audio/${generation.id}.mp3`);
-        
-        audioUrl = urlData.publicUrl;
-      }
 
-      updateProgress(0, 25);
-      await updateGeneration(generation.id, { 
-        status: 'voice_synthesis', 
-        progress: 25,
-        audio_url: audioUrl
-      });
+      // ===== Step 1: Voice Synthesis (0-25%) =====
+      if (preRecordedAudioUrl) {
+        // Skip voice synthesis if pre-recorded audio is provided
+        updateProgress(0, 5);
+        await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
+        
+        audioUrl = preRecordedAudioUrl;
+        
+        updateProgress(0, 25);
+        await updateGeneration(generation.id, { 
+          status: 'voice_synthesis', 
+          progress: 25,
+          audio_url: audioUrl
+        });
+      } else {
+        // Generate voice from text
+        updateProgress(0, 5);
+        await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
+
+        const voiceResult = await synthesizeVoice(scriptText, persona.voice_id || undefined);
+        
+        if (!voiceResult.success) {
+          throw new Error(voiceResult.error || 'Voice synthesis failed');
+        }
+
+        if (abortRef.current) throw new Error('Generation cancelled');
+
+        // Convert base64 audio to blob and upload to storage
+        if (voiceResult.audio_base64) {
+          const audioBlob = base64ToBlob(voiceResult.audio_base64, 'audio/mpeg');
+          const audioFile = new File([audioBlob], `${generation.id}.mp3`, { type: 'audio/mpeg' });
+          
+          // Upload to Supabase storage
+          const { error: uploadError } = await supabase.storage
+            .from('generated-videos')
+            .upload(`audio/${generation.id}.mp3`, audioFile, { upsert: true });
+          
+          if (uploadError) {
+            console.warn('Audio upload warning:', uploadError);
+          }
+          
+          const { data: urlData } = supabase.storage
+            .from('generated-videos')
+            .getPublicUrl(`audio/${generation.id}.mp3`);
+          
+          audioUrl = urlData.publicUrl;
+        }
+
+        updateProgress(0, 25);
+        await updateGeneration(generation.id, { 
+          status: 'voice_synthesis', 
+          progress: 25,
+          audio_url: audioUrl
+        });
+      }
 
       if (abortRef.current) throw new Error('Generation cancelled');
 

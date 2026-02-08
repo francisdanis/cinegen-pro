@@ -194,3 +194,55 @@ export const uploadPersonaAsset = async (userId: string, file: File, filename: s
 
   return data.publicUrl;
 };
+
+// Voice Cloning
+export const cloneVoice = async (audioFile: File, voiceName: string): Promise<{ voice_id: string }> => {
+  const formData = new FormData();
+  formData.append('audio', audioFile);
+  formData.append('name', voiceName);
+  formData.append('description', `Voice clone for ${voiceName} - CineGen`);
+
+  const response = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/voice-clone`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.error || 'Voice cloning failed');
+  }
+
+  const data = await response.json();
+  
+  if (!data.success) {
+    throw new Error(data.error || 'Voice cloning failed');
+  }
+
+  return { voice_id: data.voice_id };
+};
+
+// Upload audio to storage
+export const uploadAudioFile = async (userId: string, audioBlob: Blob, filename: string): Promise<string> => {
+  const path = `audio/${userId}/${filename}`;
+  
+  const { error } = await supabase.storage
+    .from('generated-videos')
+    .upload(path, audioBlob, { 
+      upsert: true,
+      contentType: 'audio/webm',
+    });
+
+  if (error) throw error;
+
+  const { data } = supabase.storage
+    .from('generated-videos')
+    .getPublicUrl(path);
+
+  return data.publicUrl;
+};
