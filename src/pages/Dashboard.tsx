@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { User, Film, Sparkles, Clock, TrendingUp, Play, Loader2 } from "lucide-react";
+import { User, Film, Sparkles, Clock, TrendingUp, Loader2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
-import { fetchPersonas, fetchGenerations, Generation } from "@/lib/api";
+import { RealtimeGenerationHistory } from "@/components/dashboard/RealtimeGenerationHistory";
+import { fetchPersonas, fetchGenerations } from "@/lib/api";
 
 interface DashboardProps {
   onNavigate: (path: string) => void;
@@ -16,7 +17,6 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
     videosGenerated: 0,
     processingTime: "0h",
   });
-  const [recentGenerations, setRecentGenerations] = useState<Generation[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -40,8 +40,6 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
         videosGenerated: completedGenerations.length,
         processingTime: `${(completedGenerations.length * 0.1).toFixed(1)}h`,
       });
-
-      setRecentGenerations(generations.slice(0, 3));
     } catch {
       // Silent fail for dashboard
     } finally {
@@ -148,7 +146,7 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
         })}
       </motion.div>
 
-      {/* Recent Activity */}
+      {/* Recent Activity with Realtime Updates */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -158,6 +156,10 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
           <h2 className="text-xl font-semibold text-foreground flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-primary" />
             Recent Generations
+            <span className="flex items-center gap-1 text-xs text-primary font-normal ml-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
+              Live
+            </span>
           </h2>
           <Button
             variant="ghost"
@@ -168,63 +170,7 @@ export const Dashboard = ({ onNavigate }: DashboardProps) => {
           </Button>
         </div>
 
-        {recentGenerations.length === 0 ? (
-          <GlassCard className="text-center py-8">
-            <p className="text-muted-foreground">No generations yet. Start creating!</p>
-            <Button
-              onClick={() => onNavigate("/generate")}
-              className="mt-4"
-              variant="outline"
-            >
-              Create Your First Video
-            </Button>
-          </GlassCard>
-        ) : (
-          <div className="space-y-3">
-            {recentGenerations.map((item, index) => (
-              <motion.div
-                key={item.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4 + index * 0.1 }}
-              >
-                <GlassCard className="flex items-center justify-between py-4">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center overflow-hidden">
-                      {item.template?.thumbnail_url ? (
-                        <img 
-                          src={item.template.thumbnail_url} 
-                          alt="" 
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <Play className="w-5 h-5 text-muted-foreground" />
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-medium text-foreground">
-                        {item.template?.name || "Unknown Template"}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {new Date(item.created_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                  </div>
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium ${
-                    item.status === "completed" 
-                      ? "bg-emerald-500/10 text-emerald-400" 
-                      : item.status === "failed"
-                      ? "bg-destructive/10 text-destructive"
-                      : "bg-amber-500/10 text-amber-400"
-                  }`}>
-                    {item.status === "completed" ? "Completed" : 
-                     item.status === "failed" ? "Failed" : "Processing..."}
-                  </span>
-                </GlassCard>
-              </motion.div>
-            ))}
-          </div>
-        )}
+        <RealtimeGenerationHistory onNavigate={onNavigate} limit={5} />
       </motion.div>
     </div>
   );
