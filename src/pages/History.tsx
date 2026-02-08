@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { VideoPlayerModal } from "@/components/video/VideoPlayerModal";
 import { useAuth } from "@/hooks/useAuth";
+import { PerformanceMetrics } from "@/components/history/PerformanceMetrics";
 import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
 import { Generation, updateGeneration } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
@@ -554,6 +555,19 @@ export const History = ({ onNavigate }: HistoryProps) => {
                       </div>
                     )}
                   </div>
+
+                  {/* Performance Metrics */}
+                  <PerformanceMetrics
+                    voiceStartedAt={item.voice_started_at}
+                    voiceCompletedAt={item.voice_completed_at}
+                    faceSwapStartedAt={item.face_swap_started_at}
+                    faceSwapCompletedAt={item.face_swap_completed_at}
+                    lipSyncStartedAt={item.lip_sync_started_at}
+                    lipSyncCompletedAt={item.lip_sync_completed_at}
+                    finalizeStartedAt={item.finalize_started_at}
+                    finalizeCompletedAt={item.finalize_completed_at}
+                    status={item.status}
+                  />
 
                   {/* Progress bar for processing items */}
                   {!["completed", "failed"].includes(item.status) && (
