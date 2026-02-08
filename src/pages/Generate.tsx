@@ -20,6 +20,7 @@ import { DurationEnforcer } from "@/components/ui/DurationEnforcer";
 import { SmartStepper, Step } from "@/components/ui/SmartStepper";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
 import { AudioRecorder } from "@/components/ui/AudioRecorder";
+import { VoicePreview } from "@/components/ui/VoicePreview";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
@@ -354,10 +355,19 @@ export const Generate = () => {
                   placeholder="Enter your script here... The AI will synthesize speech from this text using your persona's cloned voice."
                   className="min-h-[200px] bg-muted border-border resize-none"
                 />
-                <DurationEnforcer
-                  currentDuration={estimatedDuration}
-                  maxDuration={selectedTemplate?.duration || 30}
-                />
+                
+                {/* Voice Preview Button */}
+                <div className="flex items-center justify-between">
+                  <VoicePreview
+                    text={scriptText}
+                    voiceId={selectedPersona?.voice_id}
+                    disabled={!scriptText.trim()}
+                  />
+                  <DurationEnforcer
+                    currentDuration={estimatedDuration}
+                    maxDuration={selectedTemplate?.duration || 30}
+                  />
+                </div>
               </div>
             ) : (
               <div className="space-y-4">
