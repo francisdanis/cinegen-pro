@@ -14,7 +14,153 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      generations: {
+        Row: {
+          audio_url: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          output_url: string | null
+          persona_id: string
+          progress: number
+          replicate_prediction_id: string | null
+          script_text: string | null
+          status: string
+          synclabs_job_id: string | null
+          template_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          audio_url?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          output_url?: string | null
+          persona_id: string
+          progress?: number
+          replicate_prediction_id?: string | null
+          script_text?: string | null
+          status?: string
+          synclabs_job_id?: string | null
+          template_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          audio_url?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          output_url?: string | null
+          persona_id?: string
+          progress?: number
+          replicate_prediction_id?: string | null
+          script_text?: string | null
+          status?: string
+          synclabs_job_id?: string | null
+          template_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "generations_persona_id_fkey"
+            columns: ["persona_id"]
+            isOneToOne: false
+            referencedRelation: "personas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "generations_template_id_fkey"
+            columns: ["template_id"]
+            isOneToOne: false
+            referencedRelation: "templates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      personas: {
+        Row: {
+          body_type: string
+          created_at: string
+          gender: string
+          id: string
+          name: string
+          skin_tone: string
+          source_type: string
+          thumbnail_url: string | null
+          updated_at: string
+          user_id: string
+          voice_id: string | null
+        }
+        Insert: {
+          body_type: string
+          created_at?: string
+          gender: string
+          id?: string
+          name: string
+          skin_tone: string
+          source_type: string
+          thumbnail_url?: string | null
+          updated_at?: string
+          user_id: string
+          voice_id?: string | null
+        }
+        Update: {
+          body_type?: string
+          created_at?: string
+          gender?: string
+          id?: string
+          name?: string
+          skin_tone?: string
+          source_type?: string
+          thumbnail_url?: string | null
+          updated_at?: string
+          user_id?: string
+          voice_id?: string | null
+        }
+        Relationships: []
+      }
+      templates: {
+        Row: {
+          body_type: string
+          category: string
+          created_at: string
+          duration: number
+          featured: boolean
+          gender: string
+          id: string
+          name: string
+          thumbnail_url: string
+          video_url: string
+        }
+        Insert: {
+          body_type: string
+          category: string
+          created_at?: string
+          duration: number
+          featured?: boolean
+          gender: string
+          id?: string
+          name: string
+          thumbnail_url: string
+          video_url: string
+        }
+        Update: {
+          body_type?: string
+          category?: string
+          created_at?: string
+          duration?: number
+          featured?: boolean
+          gender?: string
+          id?: string
+          name?: string
+          thumbnail_url?: string
+          video_url?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

@@ -1,0 +1,196 @@
+import { supabase } from "@/integrations/supabase/client";
+
+export interface Persona {
+  id: string;
+  user_id: string;
+  name: string;
+  gender: string;
+  body_type: string;
+  skin_tone: string;
+  source_type: string;
+  thumbnail_url: string | null;
+  voice_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  category: string;
+  duration: number;
+  thumbnail_url: string;
+  video_url: string;
+  gender: string;
+  body_type: string;
+  featured: boolean;
+  created_at: string;
+}
+
+export interface Generation {
+  id: string;
+  user_id: string;
+  persona_id: string;
+  template_id: string;
+  script_text: string | null;
+  audio_url: string | null;
+  status: string;
+  progress: number;
+  error_message: string | null;
+  output_url: string | null;
+  replicate_prediction_id: string | null;
+  synclabs_job_id: string | null;
+  created_at: string;
+  updated_at: string;
+  // Joined data
+  persona?: Persona;
+  template?: Template;
+}
+
+// Personas
+export const fetchPersonas = async (): Promise<Persona[]> => {
+  const { data, error } = await supabase
+    .from('personas')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return data || [];
+};
+
+export const createPersona = async (persona: Omit<Persona, 'id' | 'created_at' | 'updated_at'>): Promise<Persona> => {
+  const { data, error } = await supabase
+    .from('personas')
+    .insert(persona)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const deletePersona = async (id: string): Promise<void> => {
+  const { error } = await supabase
+    .from('personas')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
+// Templates
+export const fetchTemplates = async (): Promise<Template[]> => {
+  const { data, error } = await supabase
+    .from('templates')
+    .select('*')
+    .order('featured', { ascending: false });
+
+  if (error) throw error;
+  return data || [];
+};
+
+// Generations
+export const fetchGenerations = async (): Promise<Generation[]> => {
+  const { data, error } = await supabase
+    .from('generations')
+    .select(`
+      *,
+      persona:personas(*),
+      template:templates(*)
+    `)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return data || [];
+};
+
+export const createGeneration = async (
+  generation: Pick<Generation, 'persona_id' | 'template_id' | 'script_text' | 'user_id'>
+): Promise<Generation> => {
+  const { data, error } = await supabase
+    .from('generations')
+    .insert(generation)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+export const updateGeneration = async (
+  id: string, 
+  updates: Partial<Pick<Generation, 'status' | 'progress' | 'error_message' | 'output_url' | 'audio_url' | 'replicate_prediction_id' | 'synclabs_job_id'>>
+): Promise<Generation> => {
+  const { data, error } = await supabase
+    .from('generations')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data;
+};
+
+// AI Pipeline Functions
+export const synthesizeVoice = async (text: string, voiceId?: string) => {
+  const { data, error } = await supabase.functions.invoke('voice-synthesis', {
+    body: { text, voice_id: voiceId },
+  });
+
+  if (error) throw error;
+  return data;
+};
+
+export const startFaceSwap = async (sourceFaceUrl: string, targetVideoUrl: string) => {
+  const { data, error } = await supabase.functions.invoke('face-swap', {
+    body: { source_face_url: sourceFaceUrl, target_video_url: targetVideoUrl },
+  });
+
+  if (error) throw error;
+  return data;
+};
+
+export const checkReplicateStatus = async (predictionId: string) => {
+  const { data, error } = await supabase.functions.invoke('replicate-status', {
+    body: { prediction_id: predictionId },
+  });
+
+  if (error) throw error;
+  return data;
+};
+
+export const startLipSync = async (videoUrl: string, audioUrl: string) => {
+  const { data, error } = await supabase.functions.invoke('lip-sync', {
+    body: { video_url: videoUrl, audio_url: audioUrl },
+  });
+
+  if (error) throw error;
+  return data;
+};
+
+export const checkSyncLabsStatus = async (jobId: string) => {
+  const { data, error } = await supabase.functions.invoke('synclabs-status', {
+    body: { job_id: jobId },
+  });
+
+  if (error) throw error;
+  return data;
+};
+
+// File Upload
+export const uploadPersonaAsset = async (userId: string, file: File, filename: string): Promise<string> => {
+  const path = `${userId}/${filename}`;
+  
+  const { error } = await supabase.storage
+    .from('persona-assets')
+    .upload(path, file, { upsert: true });
+
+  if (error) throw error;
+
+  const { data } = supabase.storage
+    .from('persona-assets')
+    .getPublicUrl(path);
+
+  return data.publicUrl;
+};

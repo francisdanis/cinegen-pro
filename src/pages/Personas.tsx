@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, 
@@ -8,9 +8,9 @@ import {
   Link2, 
   User, 
   Trash2,
-  Edit,
   Check,
-  X
+  X,
+  Loader2
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -29,48 +29,108 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-interface Persona {
-  id: string;
-  name: string;
-  gender: string;
-  bodyType: string;
-  skinTone: string;
-  thumbnail: string;
-  createdAt: string;
-}
-
-const mockPersonas: Persona[] = [
-  {
-    id: "1",
-    name: "John Professional",
-    gender: "male",
-    bodyType: "average",
-    skinTone: "light",
-    thumbnail: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face",
-    createdAt: "2024-01-15",
-  },
-  {
-    id: "2",
-    name: "Sarah Speaker",
-    gender: "female",
-    bodyType: "slim",
-    skinTone: "medium",
-    thumbnail: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop&crop=face",
-    createdAt: "2024-01-14",
-  },
-];
+import { useAuth } from "@/hooks/useAuth";
+import { fetchPersonas, createPersona, deletePersona, uploadPersonaAsset, Persona } from "@/lib/api";
+import { toast } from "sonner";
 
 type InputSource = "video" | "youtube" | "photos";
 
 export const Personas = () => {
-  const [personas, setPersonas] = useState<Persona[]>(mockPersonas);
+  const { user } = useAuth();
+  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [inputSource, setInputSource] = useState<InputSource | null>(null);
+  const [creating, setCreating] = useState(false);
 
-  const handleDeletePersona = (id: string) => {
-    setPersonas(personas.filter((p) => p.id !== id));
+  // Form state
+  const [name, setName] = useState("");
+  const [gender, setGender] = useState("");
+  const [bodyType, setBodyType] = useState("");
+  const [skinTone, setSkinTone] = useState("");
+  const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+
+  useEffect(() => {
+    loadPersonas();
+  }, []);
+
+  const loadPersonas = async () => {
+    try {
+      const data = await fetchPersonas();
+      setPersonas(data);
+    } catch (error) {
+      toast.error("Failed to load personas");
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const handleDeletePersona = async (id: string) => {
+    try {
+      await deletePersona(id);
+      setPersonas(personas.filter((p) => p.id !== id));
+      toast.success("Persona deleted");
+    } catch (error) {
+      toast.error("Failed to delete persona");
+    }
+  };
+
+  const handleCreatePersona = async () => {
+    if (!user || !inputSource || !name || !gender || !bodyType || !skinTone) {
+      toast.error("Please fill all fields");
+      return;
+    }
+
+    setCreating(true);
+    try {
+      let thumbnailUrl = null;
+
+      if (thumbnailFile) {
+        thumbnailUrl = await uploadPersonaAsset(
+          user.id,
+          thumbnailFile,
+          `${Date.now()}-${thumbnailFile.name}`
+        );
+      }
+
+      const newPersona = await createPersona({
+        user_id: user.id,
+        name,
+        gender,
+        body_type: bodyType,
+        skin_tone: skinTone,
+        source_type: inputSource,
+        thumbnail_url: thumbnailUrl,
+        voice_id: null,
+      });
+
+      setPersonas([newPersona, ...personas]);
+      toast.success("Persona created successfully!");
+      resetForm();
+      setShowCreateModal(false);
+    } catch (error) {
+      toast.error("Failed to create persona");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const resetForm = () => {
+    setName("");
+    setGender("");
+    setBodyType("");
+    setSkinTone("");
+    setInputSource(null);
+    setThumbnailFile(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 space-y-8">
@@ -108,11 +168,17 @@ export const Personas = () => {
                 {/* Thumbnail */}
                 <div className="flex items-center gap-4 mb-4">
                   <div className="relative">
-                    <img
-                      src={persona.thumbnail}
-                      alt={persona.name}
-                      className="w-16 h-16 rounded-xl object-cover border-2 border-primary/20"
-                    />
+                    <div className="w-16 h-16 rounded-xl bg-muted flex items-center justify-center overflow-hidden border-2 border-primary/20">
+                      {persona.thumbnail_url ? (
+                        <img
+                          src={persona.thumbnail_url}
+                          alt={persona.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-8 h-8 text-muted-foreground" />
+                      )}
+                    </div>
                     <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-card flex items-center justify-center">
                       <Check className="w-3 h-3 text-white" />
                     </div>
@@ -120,7 +186,7 @@ export const Personas = () => {
                   <div className="flex-1">
                     <h3 className="font-semibold text-foreground">{persona.name}</h3>
                     <p className="text-sm text-muted-foreground">
-                      {persona.gender} • {persona.bodyType}
+                      {persona.gender} • {persona.body_type}
                     </p>
                   </div>
                 </div>
@@ -131,31 +197,26 @@ export const Personas = () => {
                     {persona.gender}
                   </span>
                   <span className="px-2 py-1 rounded-md bg-muted text-muted-foreground text-xs">
-                    {persona.bodyType}
+                    {persona.body_type}
                   </span>
                   <span className="px-2 py-1 rounded-md bg-muted text-muted-foreground text-xs">
-                    {persona.skinTone}
+                    {persona.skin_tone}
                   </span>
                 </div>
 
                 {/* Actions */}
                 <div className="flex items-center justify-between pt-4 border-t border-border">
                   <span className="text-xs text-muted-foreground">
-                    Created {persona.createdAt}
+                    {new Date(persona.created_at).toLocaleDateString()}
                   </span>
-                  <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                      <Edit className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 w-8 p-0 text-destructive hover:text-destructive"
-                      onClick={() => handleDeletePersona(persona.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-8 p-0 text-destructive hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={() => handleDeletePersona(persona.id)}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
                 </div>
               </GlassCard>
             </motion.div>
@@ -181,7 +242,10 @@ export const Personas = () => {
       </div>
 
       {/* Create Persona Modal */}
-      <Dialog open={showCreateModal} onOpenChange={setShowCreateModal}>
+      <Dialog open={showCreateModal} onOpenChange={(open) => {
+        setShowCreateModal(open);
+        if (!open) resetForm();
+      }}>
         <DialogContent className="max-w-2xl bg-card border-border">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold">Create New Persona</DialogTitle>
@@ -241,19 +305,23 @@ export const Personas = () => {
                 </button>
 
                 {/* Upload Area */}
-                <div className="border-2 border-dashed border-border rounded-xl p-8 text-center hover:border-primary/50 transition-colors cursor-pointer">
+                <label className="border-2 border-dashed border-border rounded-xl p-8 text-center hover:border-primary/50 transition-colors cursor-pointer block">
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => setThumbnailFile(e.target.files?.[0] || null)}
+                  />
                   <Upload className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
                   <p className="font-medium text-foreground mb-1">
-                    {inputSource === "video" && "Drop video file here"}
-                    {inputSource === "youtube" && "Paste YouTube URL"}
-                    {inputSource === "photos" && "Drop photos here"}
+                    {thumbnailFile ? thumbnailFile.name : "Drop file here or click to upload"}
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {inputSource === "video" && "MP4, MOV, WebM up to 500MB"}
-                    {inputSource === "youtube" && "Any public YouTube video"}
+                    {inputSource === "youtube" && "Or paste YouTube URL below"}
                     {inputSource === "photos" && "JPG, PNG - 3-10 photos recommended"}
                   </p>
-                </div>
+                </label>
 
                 {/* Persona Details */}
                 <div className="space-y-4">
@@ -262,6 +330,8 @@ export const Personas = () => {
                     <Input
                       id="name"
                       placeholder="e.g., John Professional"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
                       className="mt-1.5 bg-muted border-border"
                     />
                   </div>
@@ -269,7 +339,7 @@ export const Personas = () => {
                   <div className="grid grid-cols-3 gap-4">
                     <div>
                       <Label>Gender</Label>
-                      <Select>
+                      <Select value={gender} onValueChange={setGender}>
                         <SelectTrigger className="mt-1.5 bg-muted border-border">
                           <SelectValue placeholder="Select" />
                         </SelectTrigger>
@@ -281,7 +351,7 @@ export const Personas = () => {
                     </div>
                     <div>
                       <Label>Body Type</Label>
-                      <Select>
+                      <Select value={bodyType} onValueChange={setBodyType}>
                         <SelectTrigger className="mt-1.5 bg-muted border-border">
                           <SelectValue placeholder="Select" />
                         </SelectTrigger>
@@ -294,7 +364,7 @@ export const Personas = () => {
                     </div>
                     <div>
                       <Label>Skin Tone</Label>
-                      <Select>
+                      <Select value={skinTone} onValueChange={setSkinTone}>
                         <SelectTrigger className="mt-1.5 bg-muted border-border">
                           <SelectValue placeholder="Select" />
                         </SelectTrigger>
@@ -314,14 +384,27 @@ export const Personas = () => {
                     variant="ghost"
                     onClick={() => {
                       setShowCreateModal(false);
-                      setInputSource(null);
+                      resetForm();
                     }}
                   >
                     Cancel
                   </Button>
-                  <Button className="btn-primary-glow px-6">
-                    <User className="w-4 h-4 mr-2" />
-                    Create Persona
+                  <Button 
+                    className="btn-primary-glow px-6"
+                    onClick={handleCreatePersona}
+                    disabled={creating || !name || !gender || !bodyType || !skinTone}
+                  >
+                    {creating ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Creating...
+                      </>
+                    ) : (
+                      <>
+                        <User className="w-4 h-4 mr-2" />
+                        Create Persona
+                      </>
+                    )}
                   </Button>
                 </div>
               </motion.div>
