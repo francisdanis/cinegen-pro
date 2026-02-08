@@ -11,7 +11,8 @@ import {
   User,
   Film,
   Play,
-  Loader2
+  Loader2,
+  Bell
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -21,9 +22,11 @@ import { SmartStepper, Step } from "@/components/ui/SmartStepper";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
 import { AudioRecorder } from "@/components/ui/AudioRecorder";
 import { VoicePreview } from "@/components/ui/VoicePreview";
+import { TimeEstimate } from "@/components/ui/TimeEstimate";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
+import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { 
   fetchPersonas, 
   fetchTemplates, 
@@ -46,6 +49,7 @@ type WizardStep = "persona" | "template" | "script" | "generating" | "complete";
 export const Generate = () => {
   const { user } = useAuth();
   const pipeline = useGenerationPipeline();
+  const notifications = usePushNotifications();
   const [wizardStep, setWizardStep] = useState<WizardStep>("persona");
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -57,6 +61,7 @@ export const Generate = () => {
   const [estimatedDuration, setEstimatedDuration] = useState(0);
   const [recordedAudio, setRecordedAudio] = useState<{ blob: Blob; duration: number } | null>(null);
   const [generationId, setGenerationId] = useState<string | null>(null);
+  const [generationStartTime, setGenerationStartTime] = useState<number>(0);
   
   // Subscribe to realtime updates for the current generation
   const realtimeGeneration = useRealtimeGeneration(generationId);
@@ -105,6 +110,12 @@ export const Generate = () => {
     if (!user || !selectedPersona || !selectedTemplate) return;
 
     setWizardStep("generating");
+    setGenerationStartTime(Date.now());
+
+    // Request notification permission
+    if (notifications.isSupported && notifications.permission === "default") {
+      await notifications.requestPermission();
+    }
 
     try {
       // If using recorded audio, upload it first
@@ -139,10 +150,16 @@ export const Generate = () => {
 
       setWizardStep("complete");
       toast.success("Video generated successfully!");
+      
+      // Send push notification
+      notifications.notifyGenerationComplete(selectedPersona.name, selectedTemplate.name);
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed';
       toast.error(errorMessage);
+      
+      // Send failure notification
+      notifications.notifyGenerationFailed(errorMessage);
     }
   };
 
@@ -436,6 +453,17 @@ export const Generate = () => {
               templateImage={selectedTemplate?.thumbnail_url || "/placeholder.svg"}
             />
 
+            {/* Time Estimate */}
+            <div className="max-w-md mx-auto">
+              <TimeEstimate
+                currentStep={realtimeGeneration.generation?.progress 
+                  ? Math.floor(realtimeGeneration.generation.progress / 25) + 1
+                  : pipeline.state.step}
+                progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
+                startTime={generationStartTime}
+              />
+            </div>
+
             {/* Smart Stepper - Use realtime data when available */}
             <div className="max-w-3xl mx-auto">
               <SmartStepper
@@ -452,6 +480,21 @@ export const Generate = () => {
                 </p>
               )}
             </div>
+
+            {/* Notification Permission Button */}
+            {notifications.isSupported && notifications.permission !== "granted" && (
+              <div className="text-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={notifications.requestPermission}
+                  className="gap-2"
+                >
+                  <Bell className="w-4 h-4" />
+                  Enable notifications
+                </Button>
+              </div>
+            )}
 
             {/* Cancel Button */}
             <div className="text-center pt-4">
