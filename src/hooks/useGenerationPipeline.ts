@@ -148,7 +148,11 @@ export const useGenerationPipeline = () => {
       if (preRecordedAudioUrl) {
         // Skip voice synthesis if pre-recorded audio is provided
         updateProgress(0, 5);
-        await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
+        await updateGeneration(generation.id, { 
+          status: 'voice_synthesis', 
+          progress: 5,
+          voice_started_at: new Date().toISOString()
+        });
         
         audioUrl = preRecordedAudioUrl;
         
@@ -156,12 +160,17 @@ export const useGenerationPipeline = () => {
         await updateGeneration(generation.id, { 
           status: 'voice_synthesis', 
           progress: 25,
-          audio_url: audioUrl
+          audio_url: audioUrl,
+          voice_completed_at: new Date().toISOString()
         });
       } else {
         // Generate voice from text
         updateProgress(0, 5);
-        await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
+        await updateGeneration(generation.id, { 
+          status: 'voice_synthesis', 
+          progress: 5,
+          voice_started_at: new Date().toISOString()
+        });
 
         const voiceResult = await synthesizeVoice(scriptText, persona.voice_id || undefined);
         
@@ -196,7 +205,8 @@ export const useGenerationPipeline = () => {
         await updateGeneration(generation.id, { 
           status: 'voice_synthesis', 
           progress: 25,
-          audio_url: audioUrl
+          audio_url: audioUrl,
+          voice_completed_at: new Date().toISOString()
         });
       }
 
@@ -204,7 +214,11 @@ export const useGenerationPipeline = () => {
 
       // ===== Step 2: Face Swap (25-50%) =====
       updateProgress(1, 30);
-      await updateGeneration(generation.id, { status: 'face_mapping', progress: 30 });
+      await updateGeneration(generation.id, { 
+        status: 'face_mapping', 
+        progress: 30,
+        face_swap_started_at: new Date().toISOString()
+      });
 
       const sourceFaceUrl = persona.thumbnail_url;
       if (!sourceFaceUrl) {
@@ -229,13 +243,21 @@ export const useGenerationPipeline = () => {
       );
 
       updateProgress(1, 50);
-      await updateGeneration(generation.id, { status: 'face_mapping', progress: 50 });
+      await updateGeneration(generation.id, { 
+        status: 'face_mapping', 
+        progress: 50,
+        face_swap_completed_at: new Date().toISOString()
+      });
 
       if (abortRef.current) throw new Error('Generation cancelled');
 
       // ===== Step 3: Lip Sync (50-75%) =====
       updateProgress(2, 55);
-      await updateGeneration(generation.id, { status: 'lip_sync', progress: 55 });
+      await updateGeneration(generation.id, { 
+        status: 'lip_sync', 
+        progress: 55,
+        lip_sync_started_at: new Date().toISOString()
+      });
 
       if (!faceSwappedVideoUrl) {
         throw new Error('No video output from face swap');
@@ -263,13 +285,21 @@ export const useGenerationPipeline = () => {
       );
 
       updateProgress(2, 75);
-      await updateGeneration(generation.id, { status: 'lip_sync', progress: 75 });
+      await updateGeneration(generation.id, { 
+        status: 'lip_sync', 
+        progress: 75,
+        lip_sync_completed_at: new Date().toISOString()
+      });
 
       if (abortRef.current) throw new Error('Generation cancelled');
 
       // ===== Step 4: Finalizing (75-100%) =====
       updateProgress(3, 80);
-      await updateGeneration(generation.id, { status: 'finalizing', progress: 80 });
+      await updateGeneration(generation.id, { 
+        status: 'finalizing', 
+        progress: 80,
+        finalize_started_at: new Date().toISOString()
+      });
 
       // Simulate some final processing
       for (let i = 85; i <= 95; i += 5) {
@@ -284,7 +314,8 @@ export const useGenerationPipeline = () => {
       await updateGeneration(generation.id, { 
         status: 'completed', 
         progress: 100,
-        output_url: finalVideoUrl
+        output_url: finalVideoUrl,
+        finalize_completed_at: new Date().toISOString()
       });
 
       setState(prev => ({

@@ -53,6 +53,15 @@ export interface Generation {
   synclabs_job_id: string | null;
   created_at: string;
   updated_at: string;
+  // Performance timing fields
+  voice_started_at: string | null;
+  voice_completed_at: string | null;
+  face_swap_started_at: string | null;
+  face_swap_completed_at: string | null;
+  lip_sync_started_at: string | null;
+  lip_sync_completed_at: string | null;
+  finalize_started_at: string | null;
+  finalize_completed_at: string | null;
   // Joined data
   persona?: Persona;
   template?: Template;
@@ -148,7 +157,7 @@ export const createGeneration = async (
 
 export const updateGeneration = async (
   id: string, 
-  updates: Partial<Pick<Generation, 'status' | 'progress' | 'error_message' | 'output_url' | 'audio_url' | 'replicate_prediction_id' | 'synclabs_job_id'>>
+  updates: Partial<Pick<Generation, 'status' | 'progress' | 'error_message' | 'output_url' | 'audio_url' | 'replicate_prediction_id' | 'synclabs_job_id' | 'voice_started_at' | 'voice_completed_at' | 'face_swap_started_at' | 'face_swap_completed_at' | 'lip_sync_started_at' | 'lip_sync_completed_at' | 'finalize_started_at' | 'finalize_completed_at'>>
 ): Promise<Generation> => {
   const { data, error } = await supabase
     .from('generations')

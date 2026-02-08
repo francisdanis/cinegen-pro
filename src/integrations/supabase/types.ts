@@ -19,7 +19,13 @@ export type Database = {
           audio_url: string | null
           created_at: string
           error_message: string | null
+          face_swap_completed_at: string | null
+          face_swap_started_at: string | null
+          finalize_completed_at: string | null
+          finalize_started_at: string | null
           id: string
+          lip_sync_completed_at: string | null
+          lip_sync_started_at: string | null
           output_url: string | null
           persona_id: string
           progress: number
@@ -30,12 +36,20 @@ export type Database = {
           template_id: string
           updated_at: string
           user_id: string
+          voice_completed_at: string | null
+          voice_started_at: string | null
         }
         Insert: {
           audio_url?: string | null
           created_at?: string
           error_message?: string | null
+          face_swap_completed_at?: string | null
+          face_swap_started_at?: string | null
+          finalize_completed_at?: string | null
+          finalize_started_at?: string | null
           id?: string
+          lip_sync_completed_at?: string | null
+          lip_sync_started_at?: string | null
           output_url?: string | null
           persona_id: string
           progress?: number
@@ -46,12 +60,20 @@ export type Database = {
           template_id: string
           updated_at?: string
           user_id: string
+          voice_completed_at?: string | null
+          voice_started_at?: string | null
         }
         Update: {
           audio_url?: string | null
           created_at?: string
           error_message?: string | null
+          face_swap_completed_at?: string | null
+          face_swap_started_at?: string | null
+          finalize_completed_at?: string | null
+          finalize_started_at?: string | null
           id?: string
+          lip_sync_completed_at?: string | null
+          lip_sync_started_at?: string | null
           output_url?: string | null
           persona_id?: string
           progress?: number
@@ -62,6 +84,8 @@ export type Database = {
           template_id?: string
           updated_at?: string
           user_id?: string
+          voice_completed_at?: string | null
+          voice_started_at?: string | null
         }
         Relationships: [
           {
