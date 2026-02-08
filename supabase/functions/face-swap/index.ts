@@ -22,7 +22,7 @@ serve(async (req) => {
     console.log('Source face:', source_face_url);
     console.log('Target video:', target_video_url);
 
-    // Start a face swap prediction using facefusion model
+    // Start a face swap prediction using video-faceswap-gpu model
     const response = await fetch('https://api.replicate.com/v1/predictions', {
       method: 'POST',
       headers: {
@@ -30,12 +30,11 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        // Using a popular face swap model
-        version: "7f7be3dad0fe247db7f5d77c6ab3c0d2743b9f6d25dd4a80ddce1dc4cbdf1c26",
+        // Using ddvinh1/video-faceswap-gpu - active and working model
+        version: "50a0a0018673852629578e627576326036b407e0dbd8cf8a0b5028296726dc5c",
         input: {
           source_image: source_face_url,
           target_video: target_video_url,
-          face_enhancer_blend: 0.2, // Low value for texture preservation
         },
       }),
     });
