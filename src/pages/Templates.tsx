@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Clock, Filter, Play, Search, User, Loader2 } from "lucide-react";
+import { Clock, Filter, Play, Plus, Search, User, Loader2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CreateTemplateModal } from "@/components/templates/CreateTemplateModal";
 import { fetchTemplates, Template } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -24,6 +25,7 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [genderFilter, setGenderFilter] = useState<string>("all");
+  const [showCreateModal, setShowCreateModal] = useState(false);
 
   useEffect(() => {
     loadTemplates();
@@ -72,9 +74,19 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
+        className="flex items-center justify-between"
       >
-        <h1 className="text-3xl font-bold text-foreground">Templates</h1>
-        <p className="text-muted-foreground mt-1">Premium video templates for every use case</p>
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Templates</h1>
+          <p className="text-muted-foreground mt-1">Premium video templates for every use case</p>
+        </div>
+        <Button
+          onClick={() => setShowCreateModal(true)}
+          className="btn-primary-glow px-6 py-3 rounded-xl flex items-center gap-2"
+        >
+          <Plus className="w-5 h-5" />
+          Create Template
+        </Button>
       </motion.div>
 
       {/* Filters */}
@@ -206,6 +218,13 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
           </Button>
         </motion.div>
       )}
+
+      {/* Create Template Modal */}
+      <CreateTemplateModal
+        open={showCreateModal}
+        onOpenChange={setShowCreateModal}
+        onTemplateCreated={loadTemplates}
+      />
     </div>
   );
 };

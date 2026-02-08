@@ -21,14 +21,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { VideoPlayerModal } from "@/components/video/VideoPlayerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
+import { Generation } from "@/lib/api";
 
 
 export const History = () => {
   const { user } = useAuth();
   const { generations, loading } = useRealtimeGenerations(user?.id || null);
   const [search, setSearch] = useState("");
+  const [selectedVideo, setSelectedVideo] = useState<Generation | null>(null);
 
   const filteredGenerations = generations.filter((gen) => {
     const templateName = gen.template?.name || "";
@@ -136,12 +139,15 @@ export const History = () => {
                   alt={item.template?.name || "Video"}
                   className="w-full h-full object-cover"
                 />
-                {item.status === "completed" && (
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity">
-                    <button className="w-12 h-12 rounded-full bg-primary/90 flex items-center justify-center">
+                {item.status === "completed" && item.output_url && (
+                  <button
+                    onClick={() => setSelectedVideo(item)}
+                    className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
+                  >
+                    <div className="w-12 h-12 rounded-full bg-primary/90 flex items-center justify-center">
                       <Play className="w-5 h-5 text-primary-foreground ml-0.5" />
-                    </button>
-                  </div>
+                    </div>
+                  </button>
                 )}
                 {!["completed", "failed"].includes(item.status) && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
@@ -207,7 +213,12 @@ export const History = () => {
                           Download
                         </a>
                       </Button>
-                      <Button size="sm" variant="outline" className="border-border">
+                      <Button 
+                        size="sm" 
+                        variant="outline" 
+                        className="border-border"
+                        onClick={() => setSelectedVideo(item)}
+                      >
                         <Play className="w-4 h-4 mr-2" />
                         Preview
                       </Button>
@@ -255,6 +266,14 @@ export const History = () => {
           </p>
         </motion.div>
       )}
+
+      {/* Video Player Modal */}
+      <VideoPlayerModal
+        open={!!selectedVideo}
+        onOpenChange={(open) => !open && setSelectedVideo(null)}
+        videoUrl={selectedVideo?.output_url || ""}
+        title={`${selectedVideo?.template?.name || "Video"} - ${selectedVideo?.persona?.name || "Persona"}`}
+      />
     </div>
   );
 };

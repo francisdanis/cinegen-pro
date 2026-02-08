@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
-import { fetchPersonas, createPersona, deletePersona, uploadPersonaAsset, cloneVoice, Persona } from "@/lib/api";
+import { fetchPersonas, createPersona, deletePersona, uploadPersonaAsset, cloneVoice, denoiseAudio, Persona } from "@/lib/api";
 import { toast } from "sonner";
 
 type InputSource = "video" | "youtube" | "photos";
@@ -47,6 +47,7 @@ export const Personas = () => {
   const [inputSource, setInputSource] = useState<InputSource | null>(null);
   const [creating, setCreating] = useState(false);
   const [cloningVoice, setCloningVoice] = useState(false);
+  const [denoising, setDenoising] = useState(false);
 
   // Form state
   const [name, setName] = useState("");
@@ -122,7 +123,7 @@ export const Personas = () => {
     }
   };
 
-  const handleVoiceClone = async () => {
+  const handleVoiceClone = async (withDenoise: boolean = false) => {
     if (!voiceAudioFile || !name) {
       toast.error("Please provide a name and voice sample");
       return;
@@ -130,10 +131,25 @@ export const Personas = () => {
 
     setCloningVoice(true);
     try {
-      const result = await cloneVoice(voiceAudioFile, name);
+      let audioToClone: File = voiceAudioFile;
+
+      // Optionally denoise the audio first
+      if (withDenoise) {
+        setDenoising(true);
+        toast.info("Denoising audio...");
+        const denoisedBlob = await denoiseAudio(voiceAudioFile);
+        audioToClone = new File([denoisedBlob], voiceAudioFile.name.replace(/\.[^.]+$/, '.mp3'), {
+          type: 'audio/mpeg',
+        });
+        setDenoising(false);
+        toast.success("Audio denoised!");
+      }
+
+      const result = await cloneVoice(audioToClone, name);
       setVoiceId(result.voice_id);
       toast.success("Voice cloned successfully!");
     } catch (error) {
+      setDenoising(false);
       const message = error instanceof Error ? error.message : "Voice cloning failed";
       toast.error(message);
     } finally {
@@ -141,7 +157,7 @@ export const Personas = () => {
     }
   };
 
-  const handleRecordedVoice = async () => {
+  const handleRecordedVoice = async (withDenoise: boolean = false) => {
     if (!audioRecorder.audioBlob || !name) {
       toast.error("Please provide a name and record a voice sample");
       return;
@@ -150,14 +166,28 @@ export const Personas = () => {
     setCloningVoice(true);
     try {
       // Convert blob to file
-      const audioFile = new File([audioRecorder.audioBlob], `${name}-voice.webm`, {
+      let audioFile = new File([audioRecorder.audioBlob], `${name}-voice.webm`, {
         type: 'audio/webm',
       });
+
+      // Optionally denoise the audio first
+      if (withDenoise) {
+        setDenoising(true);
+        toast.info("Denoising audio...");
+        const denoisedBlob = await denoiseAudio(audioFile);
+        audioFile = new File([denoisedBlob], `${name}-voice.mp3`, {
+          type: 'audio/mpeg',
+        });
+        setDenoising(false);
+        toast.success("Audio denoised!");
+      }
+
       const result = await cloneVoice(audioFile, name);
       setVoiceId(result.voice_id);
       audioRecorder.clearRecording();
       toast.success("Voice cloned successfully!");
     } catch (error) {
+      setDenoising(false);
       const message = error instanceof Error ? error.message : "Voice cloning failed";
       toast.error(message);
     } finally {
@@ -535,26 +565,50 @@ export const Personas = () => {
                     </div>
                   )}
 
-                  {/* Clone Voice Button */}
+                  {/* Clone Voice Buttons */}
                   {!voiceId && (voiceAudioFile || audioRecorder.audioBlob) && (
-                    <Button
-                      onClick={voiceAudioFile ? handleVoiceClone : handleRecordedVoice}
-                      disabled={cloningVoice || !name}
-                      className="w-full"
-                      variant="outline"
-                    >
-                      {cloningVoice ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Cloning Voice...
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="w-4 h-4 mr-2" />
-                          Clone Voice
-                        </>
-                      )}
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => voiceAudioFile ? handleVoiceClone(false) : handleRecordedVoice(false)}
+                        disabled={cloningVoice || !name}
+                        className="flex-1"
+                        variant="outline"
+                      >
+                        {cloningVoice && !denoising ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Cloning...
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="w-4 h-4 mr-2" />
+                            Clone Voice
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        onClick={() => voiceAudioFile ? handleVoiceClone(true) : handleRecordedVoice(true)}
+                        disabled={cloningVoice || !name}
+                        className="flex-1 btn-primary-glow"
+                      >
+                        {denoising ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Denoising...
+                          </>
+                        ) : cloningVoice ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Cloning...
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-4 h-4 mr-2" />
+                            Denoise & Clone
+                          </>
+                        )}
+                      </Button>
+                    </div>
                   )}
                 </div>
 
