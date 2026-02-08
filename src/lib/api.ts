@@ -343,6 +343,7 @@ export const downloadYouTube = async (url: string): Promise<{
   thumbnailUrl?: string;
   error?: string;
   fallback?: boolean;
+  manualDownloadUrl?: string;
 }> => {
   const response = await fetch(
     `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/youtube-download`,

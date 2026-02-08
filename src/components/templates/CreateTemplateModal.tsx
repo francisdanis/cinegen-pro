@@ -93,7 +93,27 @@ export const CreateTemplateModal = ({
       
       if (!result.success) {
         if (result.fallback) {
-          toast.error(result.error || "YouTube import unavailable. Please upload a video file instead.");
+          // Show helpful message with manual download link
+          toast.error(
+            <div className="space-y-2">
+              <p>{result.error}</p>
+              {result.manualDownloadUrl && (
+                <a 
+                  href={result.manualDownloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline block"
+                >
+                  Click here to download manually →
+                </a>
+              )}
+            </div>,
+            { duration: 10000 }
+          );
+          // Pre-fill the name if we got video title
+          if (result.title) {
+            setName(result.title);
+          }
         } else {
           throw new Error(result.error || "Failed to import YouTube video");
         }
