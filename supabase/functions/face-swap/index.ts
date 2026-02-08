@@ -22,27 +22,22 @@ serve(async (req) => {
     console.log('Source face:', source_face_url);
     console.log('Target video:', target_video_url);
 
-    // Start a face swap prediction using hacksider/deep-live-cam for higher quality
-    // This model offers better face blending and faster processing
+    // Start a face swap prediction using video-faceswap-gpu model
+    // Using a stable, tested model for reliable face swapping
     const response = await fetch('https://api.replicate.com/v1/predictions', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${REPLICATE_API_KEY}`,
         'Content-Type': 'application/json',
-        'Prefer': 'wait=60', // Wait up to 60s for faster cold starts
+        'Prefer': 'wait=30', // Wait up to 30s for faster cold starts
       },
       body: JSON.stringify({
-        // Using hacksider/deep-live-cam - higher quality face swap with better blending
-        version: "7eb35aac9e0f29fcfd6f54d8b9e7330eb7ba6941f885e1acd6ad99f32b8c0b31",
+        // Using ddvinh1/video-faceswap-gpu - stable and proven model
+        version: "50a0a0018673852629578e627576326036b407e0dbd8cf8a0b5028296726dc5c",
         input: {
-          source_path: source_face_url,
-          target_path: target_video_url,
-          // Quality optimization parameters
-          face_enhancer: "gfpgan", // Enhance face quality using GFPGAN
-          execution_threads: 8, // More threads for faster processing
-          video_quality: 20, // Higher quality output (lower = better, 0-51 range)
-          output_video_encoder: "libx264", // Standard H.264 for compatibility
-          keep_audio: true, // Preserve original audio for lip sync later
+          source_image: source_face_url,
+          target_video: target_video_url,
+          face_enhancer: 0.2, // Subtle enhancement for realism
         },
       }),
     });
