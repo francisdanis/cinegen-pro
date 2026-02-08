@@ -20,14 +20,13 @@ import { DurationEnforcer } from "@/components/ui/DurationEnforcer";
 import { SmartStepper, Step } from "@/components/ui/SmartStepper";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
 import { useAuth } from "@/hooks/useAuth";
+import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { 
   fetchPersonas, 
   fetchTemplates, 
   createGeneration,
-  updateGeneration,
-  synthesizeVoice,
   Persona, 
-  Template 
+  Template
 } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -42,6 +41,7 @@ type WizardStep = "persona" | "template" | "script" | "generating" | "complete";
 
 export const Generate = () => {
   const { user } = useAuth();
+  const pipeline = useGenerationPipeline();
   const [wizardStep, setWizardStep] = useState<WizardStep>("persona");
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -51,10 +51,6 @@ export const Generate = () => {
   const [inputMode, setInputMode] = useState<"text" | "audio">("text");
   const [scriptText, setScriptText] = useState("");
   const [estimatedDuration, setEstimatedDuration] = useState(0);
-  const [generationProgress, setGenerationProgress] = useState(0);
-  const [currentGenStep, setCurrentGenStep] = useState(0);
-  const [generationId, setGenerationId] = useState<string | null>(null);
-  const [generationError, setGenerationError] = useState<{ step: number; message: string } | null>(null);
 
   useEffect(() => {
     loadData();
@@ -93,9 +89,6 @@ export const Generate = () => {
   const handleStartGeneration = async () => {
     if (!user || !selectedPersona || !selectedTemplate) return;
 
-    setGenerationProgress(0);
-    setCurrentGenStep(0);
-    setGenerationError(null);
     setWizardStep("generating");
 
     try {
@@ -106,65 +99,14 @@ export const Generate = () => {
         template_id: selectedTemplate.id,
         script_text: scriptText,
       });
-      setGenerationId(generation.id);
 
-      // Step 1: Voice Synthesis (0-25%)
-      setCurrentGenStep(0);
-      await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
-      setGenerationProgress(5);
-
-      const voiceResult = await synthesizeVoice(scriptText, selectedPersona.voice_id || undefined);
-      
-      if (!voiceResult.success) {
-        throw new Error(voiceResult.error || 'Voice synthesis failed');
-      }
-
-      await updateGeneration(generation.id, { 
-        status: 'voice_synthesis', 
-        progress: 25,
-        audio_url: voiceResult.audio_base64 ? `data:audio/mpeg;base64,${voiceResult.audio_base64}` : null
-      });
-      setGenerationProgress(25);
-
-      // Step 2: Face Mapping (25-50%) - Simulated for demo
-      setCurrentGenStep(1);
-      await updateGeneration(generation.id, { status: 'face_mapping', progress: 30 });
-      setGenerationProgress(30);
-
-      // Simulate face mapping progress
-      for (let i = 35; i <= 50; i += 5) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        setGenerationProgress(i);
-        await updateGeneration(generation.id, { progress: i });
-      }
-
-      // Step 3: Lip Sync (50-75%) - Simulated for demo
-      setCurrentGenStep(2);
-      await updateGeneration(generation.id, { status: 'lip_sync', progress: 55 });
-      setGenerationProgress(55);
-
-      for (let i = 60; i <= 75; i += 5) {
-        await new Promise(resolve => setTimeout(resolve, 500));
-        setGenerationProgress(i);
-        await updateGeneration(generation.id, { progress: i });
-      }
-
-      // Step 4: Finalizing (75-100%)
-      setCurrentGenStep(3);
-      await updateGeneration(generation.id, { status: 'finalizing', progress: 80 });
-      setGenerationProgress(80);
-
-      for (let i = 85; i <= 100; i += 5) {
-        await new Promise(resolve => setTimeout(resolve, 300));
-        setGenerationProgress(i);
-        await updateGeneration(generation.id, { progress: i });
-      }
-
-      // Complete!
-      await updateGeneration(generation.id, { 
-        status: 'completed', 
-        progress: 100,
-        output_url: selectedTemplate.video_url // In real implementation, this would be the actual output
+      // Run the full AI pipeline with real API calls and polling
+      await pipeline.runPipeline({
+        userId: user.id,
+        generation,
+        persona: selectedPersona,
+        template: selectedTemplate,
+        scriptText,
       });
 
       setWizardStep("complete");
@@ -172,15 +114,6 @@ export const Generate = () => {
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed';
-      setGenerationError({ step: currentGenStep, message: errorMessage });
-      
-      if (generationId) {
-        await updateGeneration(generationId, { 
-          status: 'failed', 
-          error_message: errorMessage 
-        });
-      }
-      
       toast.error(errorMessage);
     }
   };
@@ -190,10 +123,12 @@ export const Generate = () => {
     setSelectedPersona(null);
     setSelectedTemplate(null);
     setScriptText("");
-    setGenerationProgress(0);
-    setCurrentGenStep(0);
-    setGenerationId(null);
-    setGenerationError(null);
+    pipeline.reset();
+  };
+
+  const handleCancelGeneration = () => {
+    pipeline.cancel();
+    resetWizard();
   };
 
   if (loading) {
@@ -459,9 +394,9 @@ export const Generate = () => {
             <div className="max-w-3xl mx-auto">
               <SmartStepper
                 steps={generationSteps}
-                currentStep={currentGenStep}
-                progress={generationProgress}
-                error={generationError}
+                currentStep={pipeline.state.step}
+                progress={pipeline.state.progress}
+                error={pipeline.state.error}
               />
             </div>
 
@@ -470,7 +405,7 @@ export const Generate = () => {
               <Button 
                 variant="ghost" 
                 className="text-muted-foreground"
-                onClick={resetWizard}
+                onClick={handleCancelGeneration}
               >
                 Cancel Generation
               </Button>
@@ -507,25 +442,46 @@ export const Generate = () => {
             <div className="max-w-lg mx-auto">
               <GlassCard>
                 <div className="relative aspect-video rounded-lg overflow-hidden mb-4 bg-muted flex items-center justify-center">
-                  <img
-                    src={selectedTemplate?.thumbnail_url}
-                    alt="Generated video"
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                    <button className="w-16 h-16 rounded-full bg-primary flex items-center justify-center glow-primary">
-                      <Play className="w-7 h-7 text-primary-foreground ml-1" />
-                    </button>
-                  </div>
+                  {pipeline.state.outputUrl ? (
+                    <video
+                      src={pipeline.state.outputUrl}
+                      controls
+                      className="w-full h-full object-cover"
+                      poster={selectedTemplate?.thumbnail_url}
+                    />
+                  ) : (
+                    <>
+                      <img
+                        src={selectedTemplate?.thumbnail_url}
+                        alt="Generated video"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-background/30 flex items-center justify-center">
+                        <button className="w-16 h-16 rounded-full bg-primary flex items-center justify-center glow-primary">
+                          <Play className="w-7 h-7 text-primary-foreground ml-1" />
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-foreground">{selectedTemplate?.name}</p>
                     <p className="text-sm text-muted-foreground">with {selectedPersona?.name}</p>
                   </div>
-                  <Button className="btn-primary-glow">
-                    Download
-                  </Button>
+                  {pipeline.state.outputUrl && (
+                    <Button 
+                      className="btn-primary-glow"
+                      onClick={() => {
+                        const link = document.createElement('a');
+                        link.href = pipeline.state.outputUrl!;
+                        link.download = `${selectedPersona?.name}-${selectedTemplate?.name}.mp4`;
+                        link.click();
+                      }}
+                    >
+                      Download
+                    </Button>
+                  )}
                 </div>
               </GlassCard>
             </div>
