@@ -10,9 +10,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { CreateTemplateModal } from "@/components/templates/CreateTemplateModal";
 import { TemplateCard } from "@/components/templates/TemplateCard";
-import { fetchTemplates, Template } from "@/lib/api";
+import { fetchTemplates, deleteTemplate, Template } from "@/lib/api";
 import { toast } from "sonner";
 import { useAdmin } from "@/hooks/useAdmin";
 
@@ -28,6 +38,8 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [genderFilter, setGenderFilter] = useState<string>("all");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Template | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     loadTemplates();
@@ -37,10 +49,26 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
     try {
       const data = await fetchTemplates();
       setTemplates(data);
-    } catch (error) {
+    } catch {
       toast.error("Failed to load templates");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteTemplate = async () => {
+    if (!deleteTarget) return;
+    
+    setDeleting(true);
+    try {
+      await deleteTemplate(deleteTarget.id);
+      setTemplates(templates.filter((t) => t.id !== deleteTarget.id));
+      toast.success("Template deleted");
+      setDeleteTarget(null);
+    } catch {
+      toast.error("Failed to delete template");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -161,7 +189,9 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
                   <TemplateCard
                     template={template}
                     onSelect={onSelectTemplate}
+                    onDelete={setDeleteTarget}
                     formatDuration={formatDuration}
+                    isAdmin={isAdmin}
                     featured
                   />
                 </motion.div>
@@ -194,7 +224,9 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
               <TemplateCard 
                 template={template} 
                 onSelect={onSelectTemplate}
+                onDelete={setDeleteTarget}
                 formatDuration={formatDuration}
+                isAdmin={isAdmin}
               />
             </motion.div>
           ))}
@@ -229,6 +261,36 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
         onOpenChange={setShowCreateModal}
         onTemplateCreated={loadTemplates}
       />
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Template?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the template "{deleteTarget?.name}". 
+              Any generations using this template may become inaccessible.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={handleDeleteTemplate}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                "Delete"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

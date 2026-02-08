@@ -43,7 +43,7 @@ const Index = () => {
       case "/generate":
         return <Generate />;
       case "/history":
-        return <History />;
+        return <History onNavigate={handleNavigate} />;
       case "/settings":
         return <Settings onSignOut={signOut} />;
       default:

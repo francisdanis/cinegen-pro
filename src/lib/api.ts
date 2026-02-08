@@ -89,6 +89,15 @@ export const fetchTemplates = async (): Promise<Template[]> => {
   return data || [];
 };
 
+export const deleteTemplate = async (id: string): Promise<void> => {
+  const { error } = await supabase
+    .from('templates')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+};
+
 // Generations
 export const fetchGenerations = async (): Promise<Generation[]> => {
   const { data, error } = await supabase
@@ -102,6 +111,15 @@ export const fetchGenerations = async (): Promise<Generation[]> => {
 
   if (error) throw error;
   return data || [];
+};
+
+export const deleteGeneration = async (id: string): Promise<void> => {
+  const { error } = await supabase
+    .from('generations')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
 };
 
 export const createGeneration = async (

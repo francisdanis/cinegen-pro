@@ -1,10 +1,10 @@
 import { motion } from "framer-motion";
 import { 
   Bell, 
-  Key, 
   User,
   Zap,
-  LogOut
+  LogOut,
+  Check
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -51,31 +51,32 @@ export const Settings = ({ onSignOut }: SettingsProps) => {
 
           <div className="grid gap-6 sm:grid-cols-2">
             <div>
-              <Label htmlFor="name">Full Name</Label>
-              <Input
-                id="name"
-                defaultValue="John Doe"
-                className="mt-1.5 bg-muted border-border"
-              />
-            </div>
-            <div>
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
                 type="email"
-                defaultValue="john@example.com"
+                value={user?.email || ""}
+                disabled
                 className="mt-1.5 bg-muted border-border"
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                Email cannot be changed
+              </p>
             </div>
-          </div>
-
-          <div className="flex justify-end mt-6">
-            <Button className="btn-primary-glow">Save Changes</Button>
+            <div>
+              <Label htmlFor="user-id">User ID</Label>
+              <Input
+                id="user-id"
+                value={user?.id || ""}
+                disabled
+                className="mt-1.5 bg-muted border-border font-mono text-xs"
+              />
+            </div>
           </div>
         </GlassCard>
       </motion.div>
 
-      {/* API Keys Section */}
+      {/* API Status Section */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -83,66 +84,33 @@ export const Settings = ({ onSignOut }: SettingsProps) => {
       >
         <GlassCard>
           <div className="flex items-center gap-3 mb-6">
-            <Key className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-semibold text-foreground">API Configuration</h2>
+            <Check className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-lg font-semibold text-foreground">API Status</h2>
           </div>
 
-          <div className="space-y-4">
-            <div>
-              <Label>ElevenLabs API Key</Label>
-              <div className="flex gap-2 mt-1.5">
-                <Input
-                  type="password"
-                  placeholder="sk_..."
-                  className="bg-muted border-border font-mono"
-                />
-                <Button variant="outline" className="border-border">
-                  Verify
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Used for voice cloning and text-to-speech
-              </p>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+              <span className="text-foreground">ElevenLabs (Voice)</span>
+              <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-medium">
+                Configured
+              </span>
             </div>
-
-            <Separator className="bg-border" />
-
-            <div>
-              <Label>Replicate API Key</Label>
-              <div className="flex gap-2 mt-1.5">
-                <Input
-                  type="password"
-                  placeholder="r8_..."
-                  className="bg-muted border-border font-mono"
-                />
-                <Button variant="outline" className="border-border">
-                  Verify
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Used for face swapping and enhancement
-              </p>
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+              <span className="text-foreground">Replicate (Face Swap)</span>
+              <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-medium">
+                Configured
+              </span>
             </div>
-
-            <Separator className="bg-border" />
-
-            <div>
-              <Label>Sync Labs API Key</Label>
-              <div className="flex gap-2 mt-1.5">
-                <Input
-                  type="password"
-                  placeholder="sk-..."
-                  className="bg-muted border-border font-mono"
-                />
-                <Button variant="outline" className="border-border">
-                  Verify
-                </Button>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                Used for lip synchronization
-              </p>
+            <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+              <span className="text-foreground">Sync Labs (Lip Sync)</span>
+              <span className="px-2 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-medium">
+                Configured
+              </span>
             </div>
           </div>
+          <p className="text-xs text-muted-foreground mt-4">
+            API keys are managed by the system administrator.
+          </p>
         </GlassCard>
       </motion.div>
 

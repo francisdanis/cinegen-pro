@@ -1,16 +1,32 @@
 import { useState, useRef } from "react";
-import { Clock, Play, Volume2, VolumeX } from "lucide-react";
+import { Clock, Play, Volume2, VolumeX, Trash2, MoreVertical } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Template } from "@/lib/api";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
 
 interface TemplateCardProps {
   template: Template;
   onSelect?: (template: Template) => void;
+  onDelete?: (template: Template) => void;
   formatDuration: (seconds: number) => string;
   featured?: boolean;
+  isAdmin?: boolean;
 }
 
-export const TemplateCard = ({ template, onSelect, formatDuration, featured }: TemplateCardProps) => {
+export const TemplateCard = ({ 
+  template, 
+  onSelect, 
+  onDelete,
+  formatDuration, 
+  featured,
+  isAdmin 
+}: TemplateCardProps) => {
   const [isHovering, setIsHovering] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -39,6 +55,11 @@ export const TemplateCard = ({ template, onSelect, formatDuration, featured }: T
     if (videoRef.current) {
       videoRef.current.muted = !isMuted;
     }
+  };
+
+  const handleDelete = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onDelete?.(template);
   };
 
   return (
@@ -98,6 +119,32 @@ export const TemplateCard = ({ template, onSelect, formatDuration, featured }: T
               <Volume2 className="w-4 h-4 text-white" />
             )}
           </button>
+        )}
+
+        {/* Admin Actions */}
+        {isAdmin && (
+          <div className="absolute top-2 right-2 z-10">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
+                <Button 
+                  size="sm" 
+                  variant="ghost" 
+                  className="h-8 w-8 p-0 bg-black/50 hover:bg-black/70"
+                >
+                  <MoreVertical className="w-4 h-4 text-white" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem 
+                  className="text-destructive"
+                  onClick={handleDelete}
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Delete Template
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         )}
         
         {/* Duration Badge */}

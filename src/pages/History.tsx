@@ -34,18 +34,22 @@ import {
 import { VideoPlayerModal } from "@/components/video/VideoPlayerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
-import { Generation } from "@/lib/api";
+import { Generation, updateGeneration } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+interface HistoryProps {
+  onNavigate?: (path: string) => void;
+}
 
-export const History = () => {
+export const History = ({ onNavigate }: HistoryProps) => {
   const { user } = useAuth();
   const { generations, loading, refetch } = useRealtimeGenerations(user?.id || null);
   const [search, setSearch] = useState("");
   const [selectedVideo, setSelectedVideo] = useState<Generation | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Generation | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [retrying, setRetrying] = useState<string | null>(null);
 
   const filteredGenerations = generations.filter((gen) => {
     const templateName = gen.template?.name || "";
@@ -134,6 +138,35 @@ export const History = () => {
       toast.error("Failed to delete generation");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleRetry = async (generation: Generation) => {
+    if (!generation.persona || !generation.template) {
+      toast.error("Missing persona or template data for retry");
+      return;
+    }
+
+    setRetrying(generation.id);
+    try {
+      // Reset the generation status to pending
+      await updateGeneration(generation.id, {
+        status: 'pending',
+        progress: 0,
+        error_message: null,
+        output_url: null,
+        replicate_prediction_id: null,
+        synclabs_job_id: null,
+      });
+
+      toast.success("Generation queued for retry!");
+      
+      // Navigate to generate page
+      onNavigate?.('/generate');
+    } catch {
+      toast.error("Failed to restart generation");
+    } finally {
+      setRetrying(null);
     }
   };
 
@@ -289,8 +322,18 @@ export const History = () => {
                     </>
                   )}
                   {item.status === "failed" && (
-                    <Button size="sm" variant="outline" className="border-border">
-                      <RefreshCw className="w-4 h-4 mr-2" />
+                    <Button 
+                      size="sm" 
+                      variant="outline" 
+                      className="border-border"
+                      onClick={() => handleRetry(item)}
+                      disabled={retrying === item.id}
+                    >
+                      {retrying === item.id ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                      )}
                       Retry
                     </Button>
                   )}
