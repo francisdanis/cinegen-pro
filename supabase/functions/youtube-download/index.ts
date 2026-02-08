@@ -38,58 +38,107 @@ serve(async (req) => {
 
     console.log(`Processing YouTube video: ${videoId}`);
 
-    // Use a public YouTube download API service
-    // Note: For production, you'd want to use a proper service or self-hosted solution
-    // Options include: cobalt.tools API, yt-dlp on a server, or similar
-    
-    // Using cobalt.tools API (free, no auth required)
-    const cobaltResponse = await fetch('https://api.cobalt.tools/api/json', {
-      method: 'POST',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
+    // List of cobalt instances to try
+    // Note: Public cobalt APIs have anti-bot protection (Cloudflare)
+    // and may not work reliably from server-side requests
+    const cobaltInstances = [
+      {
+        url: 'https://api.cobalt.tools/',
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+        },
       },
-      body: JSON.stringify({
-        url: `https://www.youtube.com/watch?v=${videoId}`,
-        vCodec: 'h264',
-        vQuality: '720',
-        aFormat: 'mp3',
-        filenamePattern: 'basic',
-        isAudioOnly: false,
-      }),
-    });
+    ];
 
-    if (!cobaltResponse.ok) {
-      const errorText = await cobaltResponse.text();
-      console.error('Cobalt API error:', cobaltResponse.status, errorText);
-      
-      // Fallback: Return video info and let client handle it differently
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: 'YouTube download service unavailable. Please upload a video file instead.',
-          videoId,
-          fallback: true,
-        }),
-        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    for (const instance of cobaltInstances) {
+      try {
+        console.log(`Trying cobalt instance: ${instance.url}`);
+        
+        const cobaltResponse = await fetch(instance.url, {
+          method: 'POST',
+          headers: instance.headers,
+          body: JSON.stringify({
+            url: `https://www.youtube.com/watch?v=${videoId}`,
+            videoQuality: '720',
+            filenameStyle: 'basic',
+            downloadMode: 'auto',
+          }),
+        });
+
+        console.log(`Response status: ${cobaltResponse.status}`);
+
+        if (cobaltResponse.ok) {
+          const data = await cobaltResponse.json();
+          console.log('Cobalt response:', JSON.stringify(data));
+
+          // Handle different response statuses
+          if (data.status === 'tunnel' || data.status === 'redirect' || data.status === 'stream') {
+            const downloadUrl = data.url;
+            
+            if (downloadUrl) {
+              // Fetch video metadata using oEmbed
+              const metadataResponse = await fetch(
+                `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`
+              );
+              
+              let metadata = { title: 'YouTube Video', thumbnail_url: '' };
+              if (metadataResponse.ok) {
+                metadata = await metadataResponse.json();
+              }
+
+              return new Response(
+                JSON.stringify({
+                  success: true,
+                  videoId,
+                  downloadUrl,
+                  title: metadata.title,
+                  thumbnailUrl: metadata.thumbnail_url || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+                }),
+                { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          }
+
+          // Handle picker response (multiple options)
+          if (data.status === 'picker' && data.picker?.length > 0) {
+            const videoOption = data.picker.find((p: { type?: string }) => p.type === 'video') || data.picker[0];
+            if (videoOption?.url) {
+              const metadataResponse = await fetch(
+                `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`
+              );
+              
+              let metadata = { title: 'YouTube Video', thumbnail_url: '' };
+              if (metadataResponse.ok) {
+                metadata = await metadataResponse.json();
+              }
+
+              return new Response(
+                JSON.stringify({
+                  success: true,
+                  videoId,
+                  downloadUrl: videoOption.url,
+                  title: metadata.title,
+                  thumbnailUrl: metadata.thumbnail_url || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+                }),
+                { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          }
+          
+          if (data.status === 'error') {
+            console.error('Cobalt error:', data.error?.code, data.error?.context?.service);
+          }
+        } else {
+          const errorText = await cobaltResponse.text();
+          console.error(`Instance failed with status ${cobaltResponse.status}:`, errorText);
+        }
+      } catch (instanceError) {
+        console.error(`Instance ${instance.url} failed:`, instanceError);
+      }
     }
 
-    const cobaltData = await cobaltResponse.json();
-    console.log('Cobalt response:', cobaltData);
-
-    if (cobaltData.status === 'error') {
-      throw new Error(cobaltData.text || 'Failed to process YouTube video');
-    }
-
-    // Get the download URL
-    const downloadUrl = cobaltData.url || cobaltData.audio;
-
-    if (!downloadUrl) {
-      throw new Error('No download URL returned');
-    }
-
-    // Fetch video metadata using oEmbed
+    // All instances failed - return helpful message with video info
     const metadataResponse = await fetch(
       `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`
     );
@@ -101,13 +150,16 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({
-        success: true,
+        success: false,
+        error: 'YouTube download service is currently unavailable. Please download the video manually and upload it.',
         videoId,
-        downloadUrl,
         title: metadata.title,
         thumbnailUrl: metadata.thumbnail_url || `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`,
+        fallback: true,
+        // Provide manual download instructions
+        manualDownloadUrl: `https://cobalt.tools/?url=https://www.youtube.com/watch?v=${videoId}`,
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
   } catch (error) {
