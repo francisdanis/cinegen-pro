@@ -14,6 +14,7 @@ serve(async (req) => {
   try {
     const formData = await req.formData();
     const videoFile = formData.get('video') as File;
+    const thumbnailFile = formData.get('thumbnail') as File | null;
     const name = formData.get('name') as string;
     const category = formData.get('category') as string;
     const gender = formData.get('gender') as string;
@@ -26,7 +27,7 @@ serve(async (req) => {
       throw new Error('Missing required fields');
     }
 
-    console.log(`Creating template: ${name}, duration: ${duration}s, trim: ${trimStart}-${trimEnd}`);
+    console.log(`Creating template: ${name}, duration: ${duration}s, trim: ${trimStart}-${trimEnd}, hasThumbnail: ${!!thumbnailFile}`);
 
     // Initialize Supabase client
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -58,16 +59,34 @@ serve(async (req) => {
       .from('generated-videos')
       .getPublicUrl(videoPath);
 
-    // Generate thumbnail from video
-    // For now, we'll use a placeholder approach - in production you'd want ffmpeg
-    // We'll extract the first frame or use a default thumbnail
+    // Handle thumbnail - either use uploaded one or create placeholder
     let thumbnailUrl = '';
 
-    // Try to create a simple thumbnail placeholder
-    // In a real implementation, you'd use ffmpeg to extract a frame
-    // For now, we'll upload a placeholder or use the video URL as reference
-    try {
-      // Create a simple SVG placeholder as thumbnail
+    if (thumbnailFile) {
+      // Use the uploaded thumbnail from client-side capture
+      console.log('Uploading captured thumbnail...');
+      const thumbBuffer = await thumbnailFile.arrayBuffer();
+      const { error: thumbError } = await supabase.storage
+        .from('generated-videos')
+        .upload(thumbnailPath, thumbBuffer, {
+          contentType: 'image/jpeg',
+          upsert: true,
+        });
+
+      if (!thumbError) {
+        const { data: thumbUrlData } = supabase.storage
+          .from('generated-videos')
+          .getPublicUrl(thumbnailPath);
+        thumbnailUrl = thumbUrlData.publicUrl;
+        console.log('Thumbnail uploaded successfully');
+      } else {
+        console.error('Thumbnail upload error:', thumbError);
+      }
+    }
+
+    // Fallback: Generate placeholder thumbnail if none provided
+    if (!thumbnailUrl) {
+      console.log('Generating placeholder thumbnail...');
       const placeholderSvg = `
         <svg width="1280" height="720" xmlns="http://www.w3.org/2000/svg">
           <defs>
@@ -86,22 +105,23 @@ serve(async (req) => {
 
       const svgBuffer = new TextEncoder().encode(placeholderSvg);
       
-      const { error: thumbError } = await supabase.storage
+      const { error: svgError } = await supabase.storage
         .from('generated-videos')
         .upload(thumbnailPath.replace('.jpg', '.svg'), svgBuffer, {
           contentType: 'image/svg+xml',
           upsert: true,
         });
 
-      if (!thumbError) {
+      if (!svgError) {
         const { data: thumbUrlData } = supabase.storage
           .from('generated-videos')
           .getPublicUrl(thumbnailPath.replace('.jpg', '.svg'));
         thumbnailUrl = thumbUrlData.publicUrl;
       }
-    } catch (thumbErr) {
-      console.error('Thumbnail generation error:', thumbErr);
-      // Use a default placeholder URL
+    }
+
+    // Fallback to video URL if all else fails
+    if (!thumbnailUrl) {
       thumbnailUrl = videoUrlData.publicUrl;
     }
 

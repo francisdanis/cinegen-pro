@@ -56,6 +56,7 @@ export const CreateTemplateModal = ({
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
+  const [thumbnailBlob, setThumbnailBlob] = useState<Blob | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -142,7 +143,8 @@ export const CreateTemplateModal = ({
         bodyType,
         videoDuration,
         trimStart,
-        trimEnd
+        trimEnd,
+        thumbnailBlob
       );
 
       if (!result.success) {
@@ -306,6 +308,7 @@ export const CreateTemplateModal = ({
               <VideoTrimmer
                 videoUrl={videoUrl}
                 onTrimChange={handleTrimChange}
+                onThumbnailCapture={setThumbnailBlob}
                 maxDuration={60}
               />
 
