@@ -190,6 +190,7 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
                     template={template}
                     onSelect={onSelectTemplate}
                     onDelete={setDeleteTarget}
+                    onUpdate={loadTemplates}
                     formatDuration={formatDuration}
                     isAdmin={isAdmin}
                     featured
@@ -225,6 +226,7 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
                 template={template} 
                 onSelect={onSelectTemplate}
                 onDelete={setDeleteTarget}
+                onUpdate={loadTemplates}
                 formatDuration={formatDuration}
                 isAdmin={isAdmin}
               />
