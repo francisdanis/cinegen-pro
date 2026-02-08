@@ -7,6 +7,7 @@ import {
   Loader2,
   Scissors,
   Check,
+  ExternalLink,
 } from "lucide-react";
 import {
   Dialog,
@@ -34,7 +35,7 @@ interface CreateTemplateModalProps {
   onTemplateCreated: () => void;
 }
 
-type InputMode = "upload" | "youtube" | null;
+type InputMode = "upload" | "youtube" | "url" | null;
 
 export const CreateTemplateModal = ({
   open,
@@ -45,6 +46,8 @@ export const CreateTemplateModal = ({
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [youtubeStep, setYoutubeStep] = useState<"input" | "download" | null>(null);
+  const [youtubeMetadata, setYoutubeMetadata] = useState<{ title?: string; thumbnailUrl?: string; manualDownloadUrl?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
 
@@ -87,41 +90,12 @@ export const CreateTemplateModal = ({
 
     setLoading(true);
     try {
-      toast.info("Importing from YouTube... This may take a moment.");
+      toast.info("Fetching video info...");
       
       const result = await downloadYouTube(youtubeUrl);
       
-      if (!result.success) {
-        if (result.fallback) {
-          // Show helpful message with manual download link
-          toast.error(
-            <div className="space-y-2">
-              <p>{result.error}</p>
-              {result.manualDownloadUrl && (
-                <a 
-                  href={result.manualDownloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-primary underline block"
-                >
-                  Click here to download manually →
-                </a>
-              )}
-            </div>,
-            { duration: 10000 }
-          );
-          // Pre-fill the name if we got video title
-          if (result.title) {
-            setName(result.title);
-          }
-        } else {
-          throw new Error(result.error || "Failed to import YouTube video");
-        }
-        return;
-      }
-
-      if (result.downloadUrl) {
-        // Fetch the video and create a blob URL
+      if (result.success && result.downloadUrl) {
+        // Direct download worked
         toast.info("Downloading video...");
         const videoResponse = await fetch(result.downloadUrl);
         const videoBlob = await videoResponse.blob();
@@ -130,13 +104,39 @@ export const CreateTemplateModal = ({
         setVideoFile(file);
         setVideoUrl(URL.createObjectURL(videoBlob));
         setName(result.title || '');
+        setYoutubeStep(null);
         toast.success("Video imported successfully!");
+      } else {
+        // Fallback: Show guided download flow
+        setYoutubeMetadata({
+          title: result.title,
+          thumbnailUrl: result.thumbnailUrl,
+          manualDownloadUrl: result.manualDownloadUrl,
+        });
+        if (result.title) {
+          setName(result.title);
+        }
+        setYoutubeStep("download");
+        toast.info("Please download the video using the link below, then upload it.");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to import YouTube video";
       toast.error(message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleManualVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith("video/")) {
+        toast.error("Please select a video file");
+        return;
+      }
+      setVideoFile(file);
+      setVideoUrl(URL.createObjectURL(file));
+      setYoutubeStep(null);
     }
   };
 
@@ -188,6 +188,8 @@ export const CreateTemplateModal = ({
     setVideoFile(null);
     setVideoUrl(null);
     setYoutubeUrl("");
+    setYoutubeStep(null);
+    setYoutubeMetadata(null);
     setName("");
     setCategory("");
     setGender("");
@@ -241,7 +243,7 @@ export const CreateTemplateModal = ({
                   onClick={() => setInputMode("youtube")}
                   className="p-8 rounded-xl border-2 border-dashed border-border hover:border-primary/50 hover:bg-primary/5 transition-all flex flex-col items-center gap-3"
                 >
-                  <Link2 className="w-10 h-10 text-red-500" />
+                  <Link2 className="w-10 h-10 text-destructive" />
                   <span className="font-medium">YouTube Link</span>
                   <span className="text-xs text-muted-foreground text-center">
                     Import from YouTube
@@ -258,15 +260,19 @@ export const CreateTemplateModal = ({
             </div>
           )}
 
-          {/* YouTube URL Input */}
-          {inputMode === "youtube" && !videoUrl && (
+          {/* YouTube URL Input - Step 1: Enter URL */}
+          {inputMode === "youtube" && !videoUrl && youtubeStep !== "download" && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className="space-y-4"
             >
               <button
-                onClick={() => setInputMode(null)}
+                onClick={() => {
+                  setInputMode(null);
+                  setYoutubeStep(null);
+                  setYoutubeMetadata(null);
+                }}
                 className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />
@@ -293,6 +299,75 @@ export const CreateTemplateModal = ({
                       "Import"
                     )}
                   </Button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* YouTube URL Input - Step 2: Manual Download Flow */}
+          {inputMode === "youtube" && !videoUrl && youtubeStep === "download" && youtubeMetadata && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="space-y-4"
+            >
+              <button
+                onClick={() => {
+                  setYoutubeStep(null);
+                  setYoutubeMetadata(null);
+                }}
+                className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+                Back
+              </button>
+
+              <div className="bg-muted/50 rounded-xl p-4 space-y-4">
+                {youtubeMetadata.thumbnailUrl && (
+                  <img 
+                    src={youtubeMetadata.thumbnailUrl} 
+                    alt={youtubeMetadata.title || "Video thumbnail"} 
+                    className="w-full max-w-sm mx-auto rounded-lg"
+                  />
+                )}
+                {youtubeMetadata.title && (
+                  <p className="text-sm text-foreground font-medium text-center">{youtubeMetadata.title}</p>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-start gap-2 text-sm">
+                  <span className="bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs font-medium">1</span>
+                  <div>
+                    <p className="font-medium">Download the video</p>
+                    <a 
+                      href={youtubeMetadata.manualDownloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline inline-flex items-center gap-1 mt-1"
+                    >
+                      Open Cobalt Tools <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2 text-sm">
+                  <span className="bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs font-medium">2</span>
+                  <div className="flex-1">
+                    <p className="font-medium mb-2">Upload the downloaded video</p>
+                    <label className="block">
+                      <div className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-border rounded-lg hover:border-primary/50 hover:bg-primary/5 cursor-pointer transition-all">
+                        <Upload className="w-5 h-5 text-primary" />
+                        <span className="text-sm font-medium">Choose file</span>
+                      </div>
+                      <input 
+                        type="file" 
+                        accept="video/*" 
+                        className="hidden" 
+                        onChange={handleManualVideoUpload}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
             </motion.div>
