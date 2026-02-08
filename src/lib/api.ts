@@ -270,3 +270,63 @@ export const uploadAudioFile = async (userId: string, audioBlob: Blob, filename:
 
   return data.publicUrl;
 };
+
+// YouTube Download
+export const downloadYouTube = async (url: string): Promise<{
+  success: boolean;
+  videoId?: string;
+  downloadUrl?: string;
+  title?: string;
+  thumbnailUrl?: string;
+  error?: string;
+  fallback?: boolean;
+}> => {
+  const response = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/youtube-download`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ url }),
+    }
+  );
+
+  return response.json();
+};
+
+// Create Template
+export const createTemplate = async (
+  videoFile: File,
+  name: string,
+  category: string,
+  gender: string,
+  bodyType: string,
+  duration: number,
+  trimStart: number,
+  trimEnd: number
+): Promise<{ success: boolean; template?: Template; error?: string }> => {
+  const formData = new FormData();
+  formData.append('video', videoFile);
+  formData.append('name', name);
+  formData.append('category', category);
+  formData.append('gender', gender);
+  formData.append('body_type', bodyType);
+  formData.append('duration', duration.toString());
+  formData.append('trim_start', trimStart.toString());
+  formData.append('trim_end', trimEnd.toString());
+
+  const response = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-template`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: formData,
+    }
+  );
+
+  return response.json();
+};
