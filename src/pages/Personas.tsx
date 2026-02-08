@@ -10,7 +10,9 @@ import {
   Trash2,
   Check,
   X,
-  Loader2
+  Loader2,
+  Mic,
+  Volume2
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -30,18 +32,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/hooks/useAuth";
-import { fetchPersonas, createPersona, deletePersona, uploadPersonaAsset, Persona } from "@/lib/api";
+import { useAudioRecorder } from "@/hooks/useAudioRecorder";
+import { fetchPersonas, createPersona, deletePersona, uploadPersonaAsset, cloneVoice, Persona } from "@/lib/api";
 import { toast } from "sonner";
 
 type InputSource = "video" | "youtube" | "photos";
 
 export const Personas = () => {
   const { user } = useAuth();
+  const audioRecorder = useAudioRecorder();
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [inputSource, setInputSource] = useState<InputSource | null>(null);
   const [creating, setCreating] = useState(false);
+  const [cloningVoice, setCloningVoice] = useState(false);
 
   // Form state
   const [name, setName] = useState("");
@@ -49,6 +54,8 @@ export const Personas = () => {
   const [bodyType, setBodyType] = useState("");
   const [skinTone, setSkinTone] = useState("");
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [voiceAudioFile, setVoiceAudioFile] = useState<File | null>(null);
+  const [voiceId, setVoiceId] = useState<string | null>(null);
 
   useEffect(() => {
     loadPersonas();
@@ -101,7 +108,7 @@ export const Personas = () => {
         skin_tone: skinTone,
         source_type: inputSource,
         thumbnail_url: thumbnailUrl,
-        voice_id: null,
+        voice_id: voiceId,
       });
 
       setPersonas([newPersona, ...personas]);
@@ -115,6 +122,49 @@ export const Personas = () => {
     }
   };
 
+  const handleVoiceClone = async () => {
+    if (!voiceAudioFile || !name) {
+      toast.error("Please provide a name and voice sample");
+      return;
+    }
+
+    setCloningVoice(true);
+    try {
+      const result = await cloneVoice(voiceAudioFile, name);
+      setVoiceId(result.voice_id);
+      toast.success("Voice cloned successfully!");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Voice cloning failed";
+      toast.error(message);
+    } finally {
+      setCloningVoice(false);
+    }
+  };
+
+  const handleRecordedVoice = async () => {
+    if (!audioRecorder.audioBlob || !name) {
+      toast.error("Please provide a name and record a voice sample");
+      return;
+    }
+
+    setCloningVoice(true);
+    try {
+      // Convert blob to file
+      const audioFile = new File([audioRecorder.audioBlob], `${name}-voice.webm`, {
+        type: 'audio/webm',
+      });
+      const result = await cloneVoice(audioFile, name);
+      setVoiceId(result.voice_id);
+      audioRecorder.clearRecording();
+      toast.success("Voice cloned successfully!");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Voice cloning failed";
+      toast.error(message);
+    } finally {
+      setCloningVoice(false);
+    }
+  };
+
   const resetForm = () => {
     setName("");
     setGender("");
@@ -122,6 +172,9 @@ export const Personas = () => {
     setSkinTone("");
     setInputSource(null);
     setThumbnailFile(null);
+    setVoiceAudioFile(null);
+    setVoiceId(null);
+    audioRecorder.clearRecording();
   };
 
   if (loading) {
@@ -378,6 +431,133 @@ export const Personas = () => {
                   </div>
                 </div>
 
+                {/* Voice Cloning Section */}
+                <div className="space-y-4 pt-4 border-t border-border">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label className="flex items-center gap-2">
+                        <Mic className="w-4 h-4 text-primary" />
+                        Voice Cloning (Optional)
+                      </Label>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Upload or record 10-30 seconds of clear speech
+                      </p>
+                    </div>
+                    {voiceId && (
+                      <div className="flex items-center gap-2 text-emerald-400 text-sm">
+                        <Check className="w-4 h-4" />
+                        Voice cloned
+                      </div>
+                    )}
+                  </div>
+
+                  {!voiceId ? (
+                    <div className="grid grid-cols-2 gap-4">
+                      {/* Upload Audio */}
+                      <label className="border-2 border-dashed border-border rounded-xl p-4 text-center hover:border-primary/50 transition-colors cursor-pointer block">
+                        <input
+                          type="file"
+                          accept="audio/*"
+                          className="hidden"
+                          onChange={(e) => setVoiceAudioFile(e.target.files?.[0] || null)}
+                        />
+                        <Upload className="w-8 h-8 mx-auto text-muted-foreground mb-2" />
+                        <p className="text-sm font-medium text-foreground">
+                          {voiceAudioFile ? voiceAudioFile.name : "Upload Audio"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">MP3, WAV, M4A</p>
+                      </label>
+
+                      {/* Record Audio */}
+                      <div className="border-2 border-dashed border-border rounded-xl p-4 text-center">
+                        {audioRecorder.isRecording ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-center gap-1">
+                              {[...Array(3)].map((_, i) => (
+                                <motion.div
+                                  key={i}
+                                  className="w-1 bg-destructive rounded-full"
+                                  animate={{ height: [8, 20, 8] }}
+                                  transition={{ duration: 0.5, repeat: Infinity, delay: i * 0.1 }}
+                                />
+                              ))}
+                            </div>
+                            <p className="text-sm font-mono">{Math.floor(audioRecorder.duration)}s</p>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={audioRecorder.stopRecording}
+                            >
+                              Stop
+                            </Button>
+                          </div>
+                        ) : audioRecorder.audioUrl ? (
+                          <div className="space-y-2">
+                            <audio src={audioRecorder.audioUrl} controls className="w-full h-8" />
+                            <div className="flex justify-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={audioRecorder.clearRecording}
+                              >
+                                Clear
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            onClick={audioRecorder.startRecording}
+                            className="w-full h-full flex flex-col items-center justify-center gap-2"
+                          >
+                            <Mic className="w-8 h-8 text-muted-foreground" />
+                            <p className="text-sm font-medium text-foreground">Record Voice</p>
+                            <p className="text-xs text-muted-foreground">Click to start</p>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3 p-4 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
+                      <Volume2 className="w-5 h-5 text-emerald-400" />
+                      <p className="text-sm text-foreground">Voice successfully cloned!</p>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="ml-auto"
+                        onClick={() => {
+                          setVoiceId(null);
+                          setVoiceAudioFile(null);
+                          audioRecorder.clearRecording();
+                        }}
+                      >
+                        Change
+                      </Button>
+                    </div>
+                  )}
+
+                  {/* Clone Voice Button */}
+                  {!voiceId && (voiceAudioFile || audioRecorder.audioBlob) && (
+                    <Button
+                      onClick={voiceAudioFile ? handleVoiceClone : handleRecordedVoice}
+                      disabled={cloningVoice || !name}
+                      className="w-full"
+                      variant="outline"
+                    >
+                      {cloningVoice ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Cloning Voice...
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-4 h-4 mr-2" />
+                          Clone Voice
+                        </>
+                      )}
+                    </Button>
+                  )}
+                </div>
+
                 {/* Submit */}
                 <div className="flex justify-end gap-3 pt-4">
                   <Button
@@ -392,7 +572,7 @@ export const Personas = () => {
                   <Button 
                     className="btn-primary-glow px-6"
                     onClick={handleCreatePersona}
-                    disabled={creating || !name || !gender || !bodyType || !skinTone}
+                    disabled={creating || cloningVoice || !name || !gender || !bodyType || !skinTone}
                   >
                     {creating ? (
                       <>
