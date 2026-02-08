@@ -359,7 +359,8 @@ export const createTemplate = async (
   bodyType: string,
   duration: number,
   trimStart: number,
-  trimEnd: number
+  trimEnd: number,
+  thumbnailBlob?: Blob | null
 ): Promise<{ success: boolean; template?: Template; error?: string }> => {
   const formData = new FormData();
   formData.append('video', videoFile);
@@ -370,6 +371,11 @@ export const createTemplate = async (
   formData.append('duration', duration.toString());
   formData.append('trim_start', trimStart.toString());
   formData.append('trim_end', trimEnd.toString());
+  
+  // Add thumbnail if captured from video
+  if (thumbnailBlob) {
+    formData.append('thumbnail', thumbnailBlob, 'thumbnail.jpg');
+  }
 
   const response = await fetch(
     `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-template`,
