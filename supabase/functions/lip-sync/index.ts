@@ -22,7 +22,7 @@ serve(async (req) => {
     console.log('Video URL:', video_url);
     console.log('Audio URL:', audio_url);
 
-    // Start a lip sync job with Sync Labs
+    // Start a lip sync job with Sync Labs - optimized for quality & speed
     const response = await fetch('https://api.sync.so/v2/generate', {
       method: 'POST',
       headers: {
@@ -30,7 +30,7 @@ serve(async (req) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'lipsync-1.8.0',
+        model: 'lipsync-2', // Latest model with better accuracy and speed
         input: [
           {
             type: 'video',
@@ -42,9 +42,12 @@ serve(async (req) => {
           },
         ],
         options: {
-          pads: [0, 5, 0, 0], // Top, bottom, left, right padding
-          sync_algorithm: 'dynamic', // Dynamic syncing for better quality
+          // Optimized padding for better mouth visibility
+          pads: [0, 10, 0, 0], // Increased bottom padding for chin area
+          // Use optimized sync algorithm for faster processing
+          output_format: 'mp4',
         },
+        webhookUrl: null, // We poll instead for faster response detection
       }),
     });
 

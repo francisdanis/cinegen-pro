@@ -28,7 +28,7 @@ interface PipelineParams {
   preRecordedAudioUrl?: string; // If provided, skip voice synthesis
 }
 
-const POLL_INTERVAL = 3000; // 3 seconds
+const POLL_INTERVAL = 2000; // 2 seconds (optimized from 3s)
 
 export const useGenerationPipeline = () => {
   const [state, setState] = useState<PipelineState>({
@@ -59,7 +59,7 @@ export const useGenerationPipeline = () => {
     onProgress: (progress: number) => void
   ): Promise<string | null> => {
     let attempts = 0;
-    const maxAttempts = 120; // 6 minutes max
+    const maxAttempts = 180; // 6 minutes max (with faster polling)
 
     while (attempts < maxAttempts && !abortRef.current) {
       const result = await checkReplicateStatus(predictionId);
@@ -97,7 +97,7 @@ export const useGenerationPipeline = () => {
     onProgress: (progress: number) => void
   ): Promise<string | null> => {
     let attempts = 0;
-    const maxAttempts = 120; // 6 minutes max
+    const maxAttempts = 180; // 6 minutes max (with faster polling)
 
     while (attempts < maxAttempts && !abortRef.current) {
       const result = await checkSyncLabsStatus(jobId);
