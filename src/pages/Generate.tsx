@@ -19,11 +19,10 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DurationEnforcer } from "@/components/ui/DurationEnforcer";
-import { SmartStepper, Step } from "@/components/ui/SmartStepper";
+import { DetailedProgress, ProgressStep } from "@/components/ui/DetailedProgress";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
 import { AudioRecorder } from "@/components/ui/AudioRecorder";
 import { VoicePreview } from "@/components/ui/VoicePreview";
-import { TimeEstimate } from "@/components/ui/TimeEstimate";
 import { VideoPreviewModal } from "@/components/video/VideoPreviewModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
@@ -39,11 +38,11 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 
-const generationSteps: Step[] = [
-  { id: 1, label: "Synthesizing Voice Clone", icon: "🎙️", description: "Creating your personalized voice..." },
-  { id: 2, label: "Mapping Facial Geometry", icon: "🎭", description: "Analyzing and mapping face points..." },
-  { id: 3, label: "Synchronizing Lips", icon: "🎬", description: "Matching audio to lip movements..." },
-  { id: 4, label: "Finalizing Render", icon: "✨", description: "Encoding final video output..." },
+const generationSteps: ProgressStep[] = [
+  { id: 1, label: "Voice Synthesis", icon: "🎙️", description: "Generating speech with your persona's cloned voice...", estimatedSeconds: 8 },
+  { id: 2, label: "Face Mapping", icon: "🎭", description: "Swapping face and mapping facial geometry...", estimatedSeconds: 120 },
+  { id: 3, label: "Lip Synchronization", icon: "🎬", description: "Matching audio to lip movements...", estimatedSeconds: 90 },
+  { id: 4, label: "Final Render", icon: "✨", description: "Encoding and finalizing video output...", estimatedSeconds: 15 },
 ];
 
 type WizardStep = "persona" | "template" | "script" | "generating" | "complete";
@@ -475,29 +474,19 @@ export const Generate = () => {
               templateImage={selectedTemplate?.thumbnail_url || "/placeholder.svg"}
             />
 
-            {/* Time Estimate */}
-            <div className="max-w-md mx-auto">
-              <TimeEstimate
-                currentStep={realtimeGeneration.generation?.progress 
-                  ? Math.floor(realtimeGeneration.generation.progress / 25) + 1
-                  : pipeline.state.step}
-                progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
-                startTime={generationStartTime}
-              />
-            </div>
-
-            {/* Smart Stepper - Use realtime data when available */}
-            <div className="max-w-3xl mx-auto">
-              <SmartStepper
+            {/* Detailed Progress with Time Estimates */}
+            <div className="max-w-2xl mx-auto">
+              <DetailedProgress
                 steps={generationSteps}
                 currentStep={realtimeGeneration.generation?.progress 
                   ? Math.floor(realtimeGeneration.generation.progress / 25)
                   : pipeline.state.step}
                 progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
+                startTime={generationStartTime}
                 error={pipeline.state.error}
               />
               {realtimeGeneration.isSubscribed && (
-                <p className="text-xs text-center text-muted-foreground mt-2">
+                <p className="text-xs text-center text-muted-foreground mt-4">
                   🔴 Live updates enabled
                 </p>
               )}
