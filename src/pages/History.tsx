@@ -25,6 +25,7 @@ import { VideoPlayerModal } from "@/components/video/VideoPlayerModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeGenerations } from "@/hooks/useRealtimeGeneration";
 import { Generation } from "@/lib/api";
+import { toast } from "sonner";
 
 
 export const History = () => {
@@ -75,6 +76,29 @@ export const History = () => {
         return "Finalizing...";
       default:
         return "Processing...";
+    }
+  };
+
+  const handleDownload = async (url: string, filename: string) => {
+    try {
+      toast.info("Starting download...");
+      const response = await fetch(url);
+      if (!response.ok) throw new Error("Download failed");
+      
+      const blob = await response.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      window.URL.revokeObjectURL(blobUrl);
+      toast.success("Download complete!");
+    } catch (error) {
+      toast.error("Failed to download video");
     }
   };
 
@@ -207,11 +231,16 @@ export const History = () => {
                 <div className="flex items-center gap-2 mt-4">
                   {item.status === "completed" && item.output_url && (
                     <>
-                      <Button size="sm" className="btn-primary-glow" asChild>
-                        <a href={item.output_url} download>
-                          <Download className="w-4 h-4 mr-2" />
-                          Download
-                        </a>
+                      <Button 
+                        size="sm" 
+                        className="btn-primary-glow"
+                        onClick={() => handleDownload(
+                          item.output_url!, 
+                          `${item.template?.name || "video"}-${item.persona?.name || "persona"}.mp4`
+                        )}
+                      >
+                        <Download className="w-4 h-4 mr-2" />
+                        Download
                       </Button>
                       <Button 
                         size="sm" 
