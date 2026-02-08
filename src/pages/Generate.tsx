@@ -10,7 +10,8 @@ import {
   Type,
   User,
   Film,
-  Play
+  Play,
+  Loader2
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -18,53 +19,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { DurationEnforcer } from "@/components/ui/DurationEnforcer";
 import { SmartStepper, Step } from "@/components/ui/SmartStepper";
 import { MergeAnimation } from "@/components/ui/MergeAnimation";
-
-interface Persona {
-  id: string;
-  name: string;
-  thumbnail: string;
-}
-
-interface Template {
-  id: string;
-  name: string;
-  duration: number;
-  thumbnail: string;
-}
-
-const mockPersonas: Persona[] = [
-  {
-    id: "1",
-    name: "John Professional",
-    thumbnail: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face",
-  },
-  {
-    id: "2",
-    name: "Sarah Speaker",
-    thumbnail: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&h=150&fit=crop&crop=face",
-  },
-];
-
-const mockTemplates: Template[] = [
-  {
-    id: "1",
-    name: "Business Presenter",
-    duration: 30,
-    thumbnail: "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&h=300&fit=crop",
-  },
-  {
-    id: "2",
-    name: "News Anchor",
-    duration: 45,
-    thumbnail: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=400&h=300&fit=crop",
-  },
-  {
-    id: "3",
-    name: "Product Demo",
-    duration: 60,
-    thumbnail: "https://images.unsplash.com/photo-1556740758-90de374c12ad?w=400&h=300&fit=crop",
-  },
-];
+import { useAuth } from "@/hooks/useAuth";
+import { 
+  fetchPersonas, 
+  fetchTemplates, 
+  createGeneration,
+  updateGeneration,
+  synthesizeVoice,
+  Persona, 
+  Template 
+} from "@/lib/api";
+import { toast } from "sonner";
 
 const generationSteps: Step[] = [
   { id: 1, label: "Synthesizing Voice Clone", icon: "🎙️", description: "Creating your personalized voice..." },
@@ -76,7 +41,11 @@ const generationSteps: Step[] = [
 type WizardStep = "persona" | "template" | "script" | "generating" | "complete";
 
 export const Generate = () => {
+  const { user } = useAuth();
   const [wizardStep, setWizardStep] = useState<WizardStep>("persona");
+  const [personas, setPersonas] = useState<Persona[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [loading, setLoading] = useState(true);
   const [selectedPersona, setSelectedPersona] = useState<Persona | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [inputMode, setInputMode] = useState<"text" | "audio">("text");
@@ -84,6 +53,27 @@ export const Generate = () => {
   const [estimatedDuration, setEstimatedDuration] = useState(0);
   const [generationProgress, setGenerationProgress] = useState(0);
   const [currentGenStep, setCurrentGenStep] = useState(0);
+  const [generationId, setGenerationId] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<{ step: number; message: string } | null>(null);
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const [personasData, templatesData] = await Promise.all([
+        fetchPersonas(),
+        fetchTemplates()
+      ]);
+      setPersonas(personasData);
+      setTemplates(templatesData);
+    } catch {
+      toast.error("Failed to load data");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Estimate duration from text (roughly 150 words per minute)
   useEffect(() => {
@@ -91,25 +81,6 @@ export const Generate = () => {
     const duration = (words / 150) * 60;
     setEstimatedDuration(duration);
   }, [scriptText]);
-
-  // Simulate generation progress
-  useEffect(() => {
-    if (wizardStep === "generating") {
-      const interval = setInterval(() => {
-        setGenerationProgress((prev) => {
-          if (prev >= 100) {
-            clearInterval(interval);
-            setWizardStep("complete");
-            return 100;
-          }
-          const newProgress = prev + 1;
-          setCurrentGenStep(Math.floor(newProgress / 25));
-          return newProgress;
-        });
-      }, 100);
-      return () => clearInterval(interval);
-    }
-  }, [wizardStep]);
 
   const canProceedToTemplate = selectedPersona !== null;
   const canProceedToScript = selectedTemplate !== null;
@@ -119,11 +90,119 @@ export const Generate = () => {
     scriptText.trim() && 
     estimatedDuration <= selectedTemplate.duration;
 
-  const handleStartGeneration = () => {
+  const handleStartGeneration = async () => {
+    if (!user || !selectedPersona || !selectedTemplate) return;
+
     setGenerationProgress(0);
     setCurrentGenStep(0);
+    setGenerationError(null);
     setWizardStep("generating");
+
+    try {
+      // Create generation record
+      const generation = await createGeneration({
+        user_id: user.id,
+        persona_id: selectedPersona.id,
+        template_id: selectedTemplate.id,
+        script_text: scriptText,
+      });
+      setGenerationId(generation.id);
+
+      // Step 1: Voice Synthesis (0-25%)
+      setCurrentGenStep(0);
+      await updateGeneration(generation.id, { status: 'voice_synthesis', progress: 5 });
+      setGenerationProgress(5);
+
+      const voiceResult = await synthesizeVoice(scriptText, selectedPersona.voice_id || undefined);
+      
+      if (!voiceResult.success) {
+        throw new Error(voiceResult.error || 'Voice synthesis failed');
+      }
+
+      await updateGeneration(generation.id, { 
+        status: 'voice_synthesis', 
+        progress: 25,
+        audio_url: voiceResult.audio_base64 ? `data:audio/mpeg;base64,${voiceResult.audio_base64}` : null
+      });
+      setGenerationProgress(25);
+
+      // Step 2: Face Mapping (25-50%) - Simulated for demo
+      setCurrentGenStep(1);
+      await updateGeneration(generation.id, { status: 'face_mapping', progress: 30 });
+      setGenerationProgress(30);
+
+      // Simulate face mapping progress
+      for (let i = 35; i <= 50; i += 5) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        setGenerationProgress(i);
+        await updateGeneration(generation.id, { progress: i });
+      }
+
+      // Step 3: Lip Sync (50-75%) - Simulated for demo
+      setCurrentGenStep(2);
+      await updateGeneration(generation.id, { status: 'lip_sync', progress: 55 });
+      setGenerationProgress(55);
+
+      for (let i = 60; i <= 75; i += 5) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        setGenerationProgress(i);
+        await updateGeneration(generation.id, { progress: i });
+      }
+
+      // Step 4: Finalizing (75-100%)
+      setCurrentGenStep(3);
+      await updateGeneration(generation.id, { status: 'finalizing', progress: 80 });
+      setGenerationProgress(80);
+
+      for (let i = 85; i <= 100; i += 5) {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        setGenerationProgress(i);
+        await updateGeneration(generation.id, { progress: i });
+      }
+
+      // Complete!
+      await updateGeneration(generation.id, { 
+        status: 'completed', 
+        progress: 100,
+        output_url: selectedTemplate.video_url // In real implementation, this would be the actual output
+      });
+
+      setWizardStep("complete");
+      toast.success("Video generated successfully!");
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Generation failed';
+      setGenerationError({ step: currentGenStep, message: errorMessage });
+      
+      if (generationId) {
+        await updateGeneration(generationId, { 
+          status: 'failed', 
+          error_message: errorMessage 
+        });
+      }
+      
+      toast.error(errorMessage);
+    }
   };
+
+  const resetWizard = () => {
+    setWizardStep("persona");
+    setSelectedPersona(null);
+    setSelectedTemplate(null);
+    setScriptText("");
+    setGenerationProgress(0);
+    setCurrentGenStep(0);
+    setGenerationId(null);
+    setGenerationError(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   const renderStepContent = () => {
     switch (wizardStep) {
@@ -140,31 +219,44 @@ export const Generate = () => {
               <p className="text-muted-foreground">Choose the face and voice for your video</p>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {mockPersonas.map((persona) => (
-                <button
-                  key={persona.id}
-                  onClick={() => setSelectedPersona(persona)}
-                  className={`p-4 rounded-xl border-2 transition-all ${
-                    selectedPersona?.id === persona.id
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:border-primary/30 bg-card"
-                  }`}
-                >
-                  <img
-                    src={persona.thumbnail}
-                    alt={persona.name}
-                    className="w-20 h-20 rounded-xl object-cover mx-auto mb-3"
-                  />
-                  <p className="font-medium text-foreground text-center">{persona.name}</p>
-                  {selectedPersona?.id === persona.id && (
-                    <div className="mt-2 flex justify-center">
-                      <Check className="w-5 h-5 text-primary" />
+            {personas.length === 0 ? (
+              <div className="text-center py-12">
+                <User className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
+                <p className="text-muted-foreground mb-4">No personas yet. Create one first!</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                {personas.map((persona) => (
+                  <button
+                    key={persona.id}
+                    onClick={() => setSelectedPersona(persona)}
+                    className={`p-4 rounded-xl border-2 transition-all ${
+                      selectedPersona?.id === persona.id
+                        ? "border-primary bg-primary/10"
+                        : "border-border hover:border-primary/30 bg-card"
+                    }`}
+                  >
+                    <div className="w-20 h-20 rounded-xl bg-muted flex items-center justify-center mx-auto mb-3 overflow-hidden">
+                      {persona.thumbnail_url ? (
+                        <img
+                          src={persona.thumbnail_url}
+                          alt={persona.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <User className="w-10 h-10 text-muted-foreground" />
+                      )}
                     </div>
-                  )}
-                </button>
-              ))}
-            </div>
+                    <p className="font-medium text-foreground text-center">{persona.name}</p>
+                    {selectedPersona?.id === persona.id && (
+                      <div className="mt-2 flex justify-center">
+                        <Check className="w-5 h-5 text-primary" />
+                      </div>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex justify-end pt-6">
               <Button
@@ -193,7 +285,7 @@ export const Generate = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {mockTemplates.map((template) => (
+              {templates.map((template) => (
                 <button
                   key={template.id}
                   onClick={() => setSelectedTemplate(template)}
@@ -205,7 +297,7 @@ export const Generate = () => {
                 >
                   <div className="relative aspect-video">
                     <img
-                      src={template.thumbnail}
+                      src={template.thumbnail_url}
                       alt={template.name}
                       className="w-full h-full object-cover"
                     />
@@ -341,7 +433,7 @@ export const Generate = () => {
             {/* Background blur template */}
             <div className="absolute inset-0 -z-10 overflow-hidden">
               <img
-                src={selectedTemplate?.thumbnail}
+                src={selectedTemplate?.thumbnail_url}
                 alt=""
                 className="w-full h-full object-cover opacity-20 blur-3xl scale-110"
               />
@@ -359,8 +451,8 @@ export const Generate = () => {
 
             {/* Merge Animation */}
             <MergeAnimation
-              personaImage={selectedPersona?.thumbnail || ""}
-              templateImage={selectedTemplate?.thumbnail || ""}
+              personaImage={selectedPersona?.thumbnail_url || "/placeholder.svg"}
+              templateImage={selectedTemplate?.thumbnail_url || "/placeholder.svg"}
             />
 
             {/* Smart Stepper */}
@@ -369,12 +461,17 @@ export const Generate = () => {
                 steps={generationSteps}
                 currentStep={currentGenStep}
                 progress={generationProgress}
+                error={generationError}
               />
             </div>
 
             {/* Cancel Button */}
             <div className="text-center pt-4">
-              <Button variant="ghost" className="text-muted-foreground">
+              <Button 
+                variant="ghost" 
+                className="text-muted-foreground"
+                onClick={resetWizard}
+              >
                 Cancel Generation
               </Button>
             </div>
@@ -411,7 +508,7 @@ export const Generate = () => {
               <GlassCard>
                 <div className="relative aspect-video rounded-lg overflow-hidden mb-4 bg-muted flex items-center justify-center">
                   <img
-                    src={selectedTemplate?.thumbnail}
+                    src={selectedTemplate?.thumbnail_url}
                     alt="Generated video"
                     className="w-full h-full object-cover"
                   />
@@ -436,13 +533,7 @@ export const Generate = () => {
             <div className="flex justify-center gap-4 pt-4">
               <Button
                 variant="ghost"
-                onClick={() => {
-                  setWizardStep("persona");
-                  setSelectedPersona(null);
-                  setSelectedTemplate(null);
-                  setScriptText("");
-                  setGenerationProgress(0);
-                }}
+                onClick={resetWizard}
               >
                 Create Another
               </Button>

@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { 
   Calendar, 
@@ -8,7 +9,8 @@ import {
   Play, 
   Search,
   Trash2,
-  RefreshCw
+  RefreshCw,
+  Loader2
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -19,62 +21,81 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-interface HistoryItem {
-  id: string;
-  templateName: string;
-  personaName: string;
-  thumbnail: string;
-  status: "completed" | "processing" | "failed";
-  createdAt: string;
-  duration: number;
-}
-
-const mockHistory: HistoryItem[] = [
-  {
-    id: "1",
-    templateName: "Business Presenter",
-    personaName: "John Professional",
-    thumbnail: "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&h=300&fit=crop",
-    status: "completed",
-    createdAt: "2024-01-15 14:30",
-    duration: 28,
-  },
-  {
-    id: "2",
-    templateName: "News Anchor",
-    personaName: "Sarah Speaker",
-    thumbnail: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=400&h=300&fit=crop",
-    status: "processing",
-    createdAt: "2024-01-15 15:45",
-    duration: 42,
-  },
-  {
-    id: "3",
-    templateName: "Product Demo",
-    personaName: "John Professional",
-    thumbnail: "https://images.unsplash.com/photo-1556740758-90de374c12ad?w=400&h=300&fit=crop",
-    status: "completed",
-    createdAt: "2024-01-14 10:20",
-    duration: 55,
-  },
-  {
-    id: "4",
-    templateName: "Tutorial Guide",
-    personaName: "Sarah Speaker",
-    thumbnail: "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=400&h=300&fit=crop",
-    status: "failed",
-    createdAt: "2024-01-14 08:15",
-    duration: 0,
-  },
-];
+import { fetchGenerations, Generation } from "@/lib/api";
+import { toast } from "sonner";
 
 export const History = () => {
+  const [generations, setGenerations] = useState<Generation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    loadGenerations();
+  }, []);
+
+  const loadGenerations = async () => {
+    try {
+      const data = await fetchGenerations();
+      setGenerations(data);
+    } catch {
+      toast.error("Failed to load history");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredGenerations = generations.filter((gen) => {
+    const templateName = gen.template?.name || "";
+    const personaName = gen.persona?.name || "";
+    return (
+      templateName.toLowerCase().includes(search.toLowerCase()) ||
+      personaName.toLowerCase().includes(search.toLowerCase())
+    );
+  });
+
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
   };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "completed":
+        return "bg-emerald-500/10 text-emerald-400";
+      case "failed":
+        return "bg-destructive/10 text-destructive";
+      default:
+        return "bg-amber-500/10 text-amber-400";
+    }
+  };
+
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "completed":
+        return "Completed";
+      case "failed":
+        return "Failed";
+      case "voice_synthesis":
+        return "Synthesizing Voice...";
+      case "face_mapping":
+        return "Mapping Face...";
+      case "lip_sync":
+        return "Lip Syncing...";
+      case "finalizing":
+        return "Finalizing...";
+      default:
+        return "Processing...";
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 space-y-8">
@@ -101,6 +122,8 @@ export const History = () => {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             placeholder="Search generations..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             className="pl-10 bg-muted border-border"
           />
         </div>
@@ -112,7 +135,7 @@ export const History = () => {
 
       {/* History List */}
       <div className="space-y-4">
-        {mockHistory.map((item, index) => (
+        {filteredGenerations.map((item, index) => (
           <motion.div
             key={item.id}
             initial={{ opacity: 0, y: 20 }}
@@ -123,8 +146,8 @@ export const History = () => {
               {/* Thumbnail */}
               <div className="relative w-full sm:w-48 aspect-video rounded-lg overflow-hidden flex-shrink-0">
                 <img
-                  src={item.thumbnail}
-                  alt={item.templateName}
+                  src={item.template?.thumbnail_url || "/placeholder.svg"}
+                  alt={item.template?.name || "Video"}
                   className="w-full h-full object-cover"
                 />
                 {item.status === "completed" && (
@@ -134,7 +157,7 @@ export const History = () => {
                     </button>
                   </div>
                 )}
-                {item.status === "processing" && (
+                {!["completed", "failed"].includes(item.status) && (
                   <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
                     <RefreshCw className="w-8 h-8 text-amber-400 animate-spin" />
                   </div>
@@ -150,42 +173,53 @@ export const History = () => {
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <h3 className="font-semibold text-foreground">{item.templateName}</h3>
-                    <p className="text-sm text-muted-foreground">with {item.personaName}</p>
+                    <h3 className="font-semibold text-foreground">
+                      {item.template?.name || "Unknown Template"}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      with {item.persona?.name || "Unknown Persona"}
+                    </p>
                   </div>
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 ${
-                    item.status === "completed" 
-                      ? "bg-emerald-500/10 text-emerald-400"
-                      : item.status === "processing"
-                      ? "bg-amber-500/10 text-amber-400"
-                      : "bg-destructive/10 text-destructive"
-                  }`}>
-                    {item.status === "completed" && "Completed"}
-                    {item.status === "processing" && "Processing..."}
-                    {item.status === "failed" && "Failed"}
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 ${getStatusColor(item.status)}`}>
+                    {getStatusLabel(item.status)}
                   </span>
                 </div>
 
                 <div className="flex items-center gap-4 mt-3 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1">
                     <Calendar className="w-4 h-4" />
-                    <span>{item.createdAt}</span>
+                    <span>{new Date(item.created_at).toLocaleString()}</span>
                   </div>
-                  {item.status === "completed" && (
+                  {item.template?.duration && item.status === "completed" && (
                     <div className="flex items-center gap-1">
                       <Clock className="w-4 h-4" />
-                      <span>{formatDuration(item.duration)}</span>
+                      <span>{formatDuration(item.template.duration)}</span>
                     </div>
                   )}
                 </div>
 
+                {/* Progress bar for processing items */}
+                {!["completed", "failed"].includes(item.status) && (
+                  <div className="mt-3">
+                    <div className="h-2 bg-muted rounded-full overflow-hidden">
+                      <div 
+                        className="h-full bg-gradient-to-r from-cyan-500 to-blue-600 rounded-full transition-all duration-500"
+                        style={{ width: `${item.progress}%` }}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">{item.progress}% complete</p>
+                  </div>
+                )}
+
                 {/* Actions */}
                 <div className="flex items-center gap-2 mt-4">
-                  {item.status === "completed" && (
+                  {item.status === "completed" && item.output_url && (
                     <>
-                      <Button size="sm" className="btn-primary-glow">
-                        <Download className="w-4 h-4 mr-2" />
-                        Download
+                      <Button size="sm" className="btn-primary-glow" asChild>
+                        <a href={item.output_url} download>
+                          <Download className="w-4 h-4 mr-2" />
+                          Download
+                        </a>
                       </Button>
                       <Button size="sm" variant="outline" className="border-border">
                         <Play className="w-4 h-4 mr-2" />
@@ -220,7 +254,7 @@ export const History = () => {
       </div>
 
       {/* Empty State */}
-      {mockHistory.length === 0 && (
+      {filteredGenerations.length === 0 && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

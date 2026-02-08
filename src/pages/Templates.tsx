@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Clock, Filter, Play, Search, User } from "lucide-react";
+import { Clock, Filter, Play, Search, User, Loader2 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -11,98 +11,43 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-interface Template {
-  id: string;
-  name: string;
-  category: string;
-  duration: number;
-  thumbnail: string;
-  gender: string;
-  bodyType: string;
-  featured: boolean;
-}
-
-const mockTemplates: Template[] = [
-  {
-    id: "1",
-    name: "Business Presenter",
-    category: "Corporate",
-    duration: 30,
-    thumbnail: "https://images.unsplash.com/photo-1560250097-0b93528c311a?w=400&h=300&fit=crop",
-    gender: "male",
-    bodyType: "average",
-    featured: true,
-  },
-  {
-    id: "2",
-    name: "News Anchor",
-    category: "Media",
-    duration: 45,
-    thumbnail: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?w=400&h=300&fit=crop",
-    gender: "female",
-    bodyType: "slim",
-    featured: true,
-  },
-  {
-    id: "3",
-    name: "Product Demo",
-    category: "Marketing",
-    duration: 60,
-    thumbnail: "https://images.unsplash.com/photo-1556740758-90de374c12ad?w=400&h=300&fit=crop",
-    gender: "male",
-    bodyType: "athletic",
-    featured: false,
-  },
-  {
-    id: "4",
-    name: "Tutorial Guide",
-    category: "Education",
-    duration: 90,
-    thumbnail: "https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=400&h=300&fit=crop",
-    gender: "female",
-    bodyType: "average",
-    featured: false,
-  },
-  {
-    id: "5",
-    name: "Brand Ambassador",
-    category: "Marketing",
-    duration: 25,
-    thumbnail: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=400&h=300&fit=crop",
-    gender: "female",
-    bodyType: "slim",
-    featured: true,
-  },
-  {
-    id: "6",
-    name: "Podcast Host",
-    category: "Media",
-    duration: 120,
-    thumbnail: "https://images.unsplash.com/photo-1589903308904-1010c2294adc?w=400&h=300&fit=crop",
-    gender: "male",
-    bodyType: "average",
-    featured: false,
-  },
-];
+import { fetchTemplates, Template } from "@/lib/api";
+import { toast } from "sonner";
 
 interface TemplatesProps {
   onSelectTemplate?: (template: Template) => void;
 }
 
 export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [genderFilter, setGenderFilter] = useState<string>("all");
 
-  const filteredTemplates = mockTemplates.filter((template) => {
+  useEffect(() => {
+    loadTemplates();
+  }, []);
+
+  const loadTemplates = async () => {
+    try {
+      const data = await fetchTemplates();
+      setTemplates(data);
+    } catch (error) {
+      toast.error("Failed to load templates");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredTemplates = templates.filter((template) => {
     const matchesSearch = template.name.toLowerCase().includes(search.toLowerCase());
     const matchesCategory = categoryFilter === "all" || template.category === categoryFilter;
     const matchesGender = genderFilter === "all" || template.gender === genderFilter;
     return matchesSearch && matchesCategory && matchesGender;
   });
 
-  const formatDurationDisplay = (seconds: number) => {
+  const formatDuration = (seconds: number) => {
     if (seconds >= 60) {
       const mins = Math.floor(seconds / 60);
       const secs = seconds % 60;
@@ -111,7 +56,15 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
     return `${seconds}s`;
   };
 
-  const categories = [...new Set(mockTemplates.map((t) => t.category))];
+  const categories = [...new Set(templates.map((t) => t.category))];
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader2 className="w-8 h-8 text-primary animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-8 space-y-8">
@@ -192,6 +145,7 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
                   <TemplateCard
                     template={template}
                     onSelect={onSelectTemplate}
+                    formatDuration={formatDuration}
                     featured
                   />
                 </motion.div>
@@ -221,7 +175,11 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 + index * 0.05 }}
             >
-              <TemplateCard template={template} onSelect={onSelectTemplate} />
+              <TemplateCard 
+                template={template} 
+                onSelect={onSelectTemplate}
+                formatDuration={formatDuration}
+              />
             </motion.div>
           ))}
         </div>
@@ -255,19 +213,11 @@ export const Templates = ({ onSelectTemplate }: TemplatesProps) => {
 interface TemplateCardProps {
   template: Template;
   onSelect?: (template: Template) => void;
+  formatDuration: (seconds: number) => string;
   featured?: boolean;
 }
 
-const TemplateCard = ({ template, onSelect, featured }: TemplateCardProps) => {
-  const formatDuration = (seconds: number) => {
-    if (seconds >= 60) {
-      const mins = Math.floor(seconds / 60);
-      const secs = seconds % 60;
-      return secs > 0 ? `${mins}m ${secs}s` : `${mins}m`;
-    }
-    return `${seconds}s`;
-  };
-
+const TemplateCard = ({ template, onSelect, formatDuration, featured }: TemplateCardProps) => {
   return (
     <GlassCard
       hover
@@ -277,7 +227,7 @@ const TemplateCard = ({ template, onSelect, featured }: TemplateCardProps) => {
       {/* Thumbnail */}
       <div className="relative aspect-video rounded-lg overflow-hidden mb-4 group">
         <img
-          src={template.thumbnail}
+          src={template.thumbnail_url}
           alt={template.name}
           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
         />

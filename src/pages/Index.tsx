@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useAuth } from "@/hooks/useAuth";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { Dashboard } from "@/pages/Dashboard";
 import { Personas } from "@/pages/Personas";
@@ -6,14 +7,30 @@ import { Templates } from "@/pages/Templates";
 import { Generate } from "@/pages/Generate";
 import { History } from "@/pages/History";
 import { Settings } from "@/pages/Settings";
+import { AuthPage } from "@/pages/AuthPage";
 
 const Index = () => {
+  const { user, loading, signOut } = useAuth();
   const [currentPath, setCurrentPath] = useState("/");
-  const [processingCount] = useState(1); // Simulating 1 processing video
+  const [processingCount] = useState(0);
 
   const handleNavigate = (path: string) => {
     setCurrentPath(path);
   };
+
+  // Show loading state
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Show auth page if not logged in
+  if (!user) {
+    return <AuthPage onAuthSuccess={() => {}} />;
+  }
 
   const renderPage = () => {
     switch (currentPath) {
@@ -28,7 +45,7 @@ const Index = () => {
       case "/history":
         return <History />;
       case "/settings":
-        return <Settings />;
+        return <Settings onSignOut={signOut} />;
       default:
         return <Dashboard onNavigate={handleNavigate} />;
     }

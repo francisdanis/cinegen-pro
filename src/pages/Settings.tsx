@@ -3,7 +3,8 @@ import {
   Bell, 
   Key, 
   User,
-  Zap
+  Zap,
+  LogOut
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -11,8 +12,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
+import { useAuth } from "@/hooks/useAuth";
 
-export const Settings = () => {
+interface SettingsProps {
+  onSignOut?: () => void;
+}
+
+export const Settings = ({ onSignOut }: SettingsProps) => {
+  const { user, signOut } = useAuth();
+
+  const handleSignOut = async () => {
+    await signOut();
+    onSignOut?.();
+  };
+
   return (
     <div className="p-8 space-y-8 max-w-4xl">
       {/* Header */}
@@ -208,6 +221,32 @@ export const Settings = () => {
               <p className="text-3xl font-bold text-foreground">∞</p>
               <p className="text-sm text-muted-foreground">Remaining</p>
             </div>
+          </div>
+        </GlassCard>
+      </motion.div>
+
+      {/* Sign Out Section */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5 }}
+      >
+        <GlassCard>
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-semibold text-foreground">Sign Out</h2>
+              <p className="text-sm text-muted-foreground mt-1">
+                {user?.email}
+              </p>
+            </div>
+            <Button 
+              variant="destructive" 
+              onClick={handleSignOut}
+              className="flex items-center gap-2"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </Button>
           </div>
         </GlassCard>
       </motion.div>
