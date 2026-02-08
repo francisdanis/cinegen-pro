@@ -25,6 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { VideoTrimmer } from "./VideoTrimmer";
+import { downloadYouTube, createTemplate } from "@/lib/api";
 import { toast } from "sonner";
 
 interface CreateTemplateModalProps {
@@ -52,8 +53,9 @@ export const CreateTemplateModal = ({
   const [category, setCategory] = useState("");
   const [gender, setGender] = useState("");
   const [bodyType, setBodyType] = useState("");
-  const [_trimStart, setTrimStart] = useState(0);
-  const [_trimEnd, setTrimEnd] = useState(0);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -84,21 +86,34 @@ export const CreateTemplateModal = ({
 
     setLoading(true);
     try {
-      // Note: YouTube download requires a backend service
-      // For now, show a placeholder message
-      toast.info("YouTube import is processing... This may take a moment.");
+      toast.info("Importing from YouTube... This may take a moment.");
       
-      // TODO: Implement actual YouTube download via edge function
-      // const { data, error } = await supabase.functions.invoke('youtube-download', {
-      //   body: { url: youtubeUrl }
-      // });
+      const result = await downloadYouTube(youtubeUrl);
       
-      // Simulate loading for demo
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      
-      toast.error("YouTube import requires backend setup. Please upload a video file instead.");
-    } catch {
-      toast.error("Failed to import YouTube video");
+      if (!result.success) {
+        if (result.fallback) {
+          toast.error(result.error || "YouTube import unavailable. Please upload a video file instead.");
+        } else {
+          throw new Error(result.error || "Failed to import YouTube video");
+        }
+        return;
+      }
+
+      if (result.downloadUrl) {
+        // Fetch the video and create a blob URL
+        toast.info("Downloading video...");
+        const videoResponse = await fetch(result.downloadUrl);
+        const videoBlob = await videoResponse.blob();
+        const file = new File([videoBlob], `${result.title || 'youtube-video'}.mp4`, { type: 'video/mp4' });
+        
+        setVideoFile(file);
+        setVideoUrl(URL.createObjectURL(videoBlob));
+        setName(result.title || '');
+        toast.success("Video imported successfully!");
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to import YouTube video";
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -117,17 +132,30 @@ export const CreateTemplateModal = ({
 
     setCreating(true);
     try {
-      // TODO: Implement actual template creation
-      // 1. Upload video to storage (with trim parameters)
-      // 2. Generate thumbnail
-      // 3. Insert into templates table
+      toast.info("Uploading video and creating template...");
+      
+      const result = await createTemplate(
+        videoFile,
+        name,
+        category,
+        gender,
+        bodyType,
+        videoDuration,
+        trimStart,
+        trimEnd
+      );
+
+      if (!result.success) {
+        throw new Error(result.error || "Failed to create template");
+      }
 
       toast.success("Template created successfully!");
       onTemplateCreated();
       resetForm();
       onOpenChange(false);
-    } catch {
-      toast.error("Failed to create template");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to create template";
+      toast.error(message);
     } finally {
       setCreating(false);
     }
@@ -146,9 +174,10 @@ export const CreateTemplateModal = ({
     setTrimEnd(0);
   };
 
-  const handleTrimChange = (start: number, end: number) => {
+  const handleTrimChange = (start: number, end: number, duration: number) => {
     setTrimStart(start);
     setTrimEnd(end);
+    setVideoDuration(duration);
   };
 
   return (

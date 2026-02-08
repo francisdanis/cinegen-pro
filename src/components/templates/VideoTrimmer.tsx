@@ -6,7 +6,7 @@ import { Slider } from "@/components/ui/slider";
 
 interface VideoTrimmerProps {
   videoUrl: string;
-  onTrimChange: (start: number, end: number) => void;
+  onTrimChange: (start: number, end: number, duration: number) => void;
   maxDuration?: number;
 }
 
@@ -32,7 +32,7 @@ export const VideoTrimmer = ({
         setDuration(dur);
         const end = Math.min(dur, maxDuration);
         setTrimEnd(end);
-        onTrimChange(0, end);
+        onTrimChange(0, end, dur);
         generateThumbnails(video);
       };
     }
@@ -97,7 +97,7 @@ export const VideoTrimmer = ({
     const clampedEnd = Math.min(end, start + maxDuration);
     setTrimStart(start);
     setTrimEnd(clampedEnd);
-    onTrimChange(start, clampedEnd);
+    onTrimChange(start, clampedEnd, duration);
     
     if (videoRef.current && videoRef.current.currentTime < start) {
       videoRef.current.currentTime = start;
