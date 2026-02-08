@@ -195,6 +195,30 @@ export const uploadPersonaAsset = async (userId: string, file: File, filename: s
   return data.publicUrl;
 };
 
+// Audio Denoising
+export const denoiseAudio = async (audioFile: File): Promise<Blob> => {
+  const formData = new FormData();
+  formData.append('audio', audioFile);
+
+  const response = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/audio-denoise`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json();
+    throw new Error(errorData.error || 'Audio denoising failed');
+  }
+
+  return response.blob();
+};
+
 // Voice Cloning
 export const cloneVoice = async (audioFile: File, voiceName: string): Promise<{ voice_id: string }> => {
   const formData = new FormData();
