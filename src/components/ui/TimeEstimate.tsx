@@ -7,15 +7,15 @@ interface TimeEstimateProps {
   startTime: number;
 }
 
-// Average times for each step in seconds (based on typical AI processing)
+// Optimized times for each step in seconds (with improved pipeline)
 const STEP_DURATIONS = {
-  1: 10,   // Voice synthesis: ~10s
-  2: 180,  // Face swap: ~3 min (GPU heavy)
-  3: 120,  // Lip sync: ~2 min
-  4: 30,   // Finalize: ~30s
+  1: 8,    // Voice synthesis: ~8s (ElevenLabs is fast)
+  2: 120,  // Face swap: ~2 min (faster with new model + GPU optimization)
+  3: 90,   // Lip sync: ~1.5 min (lipsync-2 model is faster)
+  4: 15,   // Finalize: ~15s
 };
 
-const TOTAL_ESTIMATED_TIME = Object.values(STEP_DURATIONS).reduce((a, b) => a + b, 0);
+const TOTAL_ESTIMATED_TIME = Object.values(STEP_DURATIONS).reduce((a, b) => a + b, 0); // ~233s = ~4min
 
 export const TimeEstimate = ({ currentStep, progress, startTime }: TimeEstimateProps) => {
   const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
