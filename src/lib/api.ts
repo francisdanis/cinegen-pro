@@ -1,4 +1,15 @@
 import { supabase } from "@/integrations/supabase/client";
+import { withRetry, isRetryableError } from "./retry";
+
+// Retry configuration for external APIs
+const API_RETRY_OPTIONS = {
+  maxAttempts: 3,
+  baseDelayMs: 2000,
+  maxDelayMs: 15000,
+  onRetry: (attempt: number, error: unknown, nextDelayMs: number) => {
+    console.warn(`API call failed (attempt ${attempt}), retrying in ${nextDelayMs}ms...`, error);
+  },
+};
 
 export interface Persona {
   id: string;
@@ -152,48 +163,64 @@ export const updateGeneration = async (
 
 // AI Pipeline Functions
 export const synthesizeVoice = async (text: string, voiceId?: string) => {
-  const { data, error } = await supabase.functions.invoke('voice-synthesis', {
-    body: { text, voice_id: voiceId },
-  });
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke('voice-synthesis', {
+      body: { text, voice_id: voiceId },
+    });
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  }, API_RETRY_OPTIONS);
 };
 
 export const startFaceSwap = async (sourceFaceUrl: string, targetVideoUrl: string) => {
-  const { data, error } = await supabase.functions.invoke('face-swap', {
-    body: { source_face_url: sourceFaceUrl, target_video_url: targetVideoUrl },
-  });
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke('face-swap', {
+      body: { source_face_url: sourceFaceUrl, target_video_url: targetVideoUrl },
+    });
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  }, API_RETRY_OPTIONS);
 };
 
 export const checkReplicateStatus = async (predictionId: string) => {
-  const { data, error } = await supabase.functions.invoke('replicate-status', {
-    body: { prediction_id: predictionId },
-  });
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke('replicate-status', {
+      body: { prediction_id: predictionId },
+    });
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  }, {
+    ...API_RETRY_OPTIONS,
+    maxAttempts: 2, // Less retries for status checks since they're polled frequently
+  });
 };
 
 export const startLipSync = async (videoUrl: string, audioUrl: string) => {
-  const { data, error } = await supabase.functions.invoke('lip-sync', {
-    body: { video_url: videoUrl, audio_url: audioUrl },
-  });
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke('lip-sync', {
+      body: { video_url: videoUrl, audio_url: audioUrl },
+    });
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  }, API_RETRY_OPTIONS);
 };
 
 export const checkSyncLabsStatus = async (jobId: string) => {
-  const { data, error } = await supabase.functions.invoke('synclabs-status', {
-    body: { job_id: jobId },
-  });
+  return withRetry(async () => {
+    const { data, error } = await supabase.functions.invoke('synclabs-status', {
+      body: { job_id: jobId },
+    });
 
-  if (error) throw error;
-  return data;
+    if (error) throw error;
+    return data;
+  }, {
+    ...API_RETRY_OPTIONS,
+    maxAttempts: 2, // Less retries for status checks
+  });
 };
 
 // File Upload
