@@ -96,6 +96,26 @@ export const Generate = () => {
     setEstimatedDuration(duration);
   }, [scriptText]);
 
+  // Track realtime updates to detect completion/failure
+  useEffect(() => {
+    if (!realtimeGeneration.generation) return;
+    
+    const gen = realtimeGeneration.generation;
+    
+    if (gen.status === 'completed' && gen.output_url && wizardStep === 'generating') {
+      setWizardStep('complete');
+      toast.success("Video generated successfully!");
+      notifications.notifyGenerationComplete(
+        selectedPersona?.name || 'Video',
+        selectedTemplate?.name || 'Template'
+      );
+    } else if (gen.status === 'failed' && wizardStep === 'generating') {
+      toast.error(gen.error_message || 'Generation failed');
+      notifications.notifyGenerationFailed(gen.error_message || 'Unknown error');
+      // Stay on generating step to show error, user can cancel/retry
+    }
+  }, [realtimeGeneration.generation?.status, realtimeGeneration.generation?.output_url, wizardStep, notifications, selectedPersona, selectedTemplate]);
+
   const canProceedToTemplate = selectedPersona !== null;
   const canProceedToScript = selectedTemplate !== null;
   const canGenerateText = 
@@ -142,28 +162,35 @@ export const Generate = () => {
       
       setGenerationId(generation.id);
 
-      // Run the full AI pipeline with real API calls and polling
-      await pipeline.runPipeline({
+      // Start the server-side pipeline
+      // This triggers the Edge Function which will process everything
+      // The function may timeout, but we track progress via realtime
+      pipeline.runPipeline({
         userId: user.id,
         generation,
         persona: selectedPersona,
         template: selectedTemplate,
         scriptText: inputMode === "text" ? scriptText : "",
         preRecordedAudioUrl: audioUrl,
+      }).then(() => {
+        // Pipeline completed via direct response
+        setWizardStep("complete");
+        toast.success("Video generated successfully!");
+        notifications.notifyGenerationComplete(selectedPersona.name, selectedTemplate.name);
+      }).catch((error) => {
+        // Pipeline returned an error (may still be processing via realtime)
+        const errorMessage = error instanceof Error ? error.message : 'Generation failed';
+        // Don't show error toast immediately - let realtime updates determine final status
+        console.warn('Pipeline direct response error:', errorMessage);
       });
 
-      setWizardStep("complete");
-      toast.success("Video generated successfully!");
-      
-      // Send push notification
-      notifications.notifyGenerationComplete(selectedPersona.name, selectedTemplate.name);
+      // Don't wait for pipeline - we'll track via realtime updates
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed';
       toast.error(errorMessage);
-      
-      // Send failure notification
       notifications.notifyGenerationFailed(errorMessage);
+      setWizardStep("script"); // Go back to script step on immediate error
     }
   };
 
