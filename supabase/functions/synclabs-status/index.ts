@@ -11,12 +11,16 @@ serve(async (req) => {
   }
 
   try {
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
     const { job_id } = await req.json();
-    
-    const SYNCLABS_API_KEY = Deno.env.get('SYNCLABS_API_KEY');
-    if (!SYNCLABS_API_KEY) {
-      throw new Error('SYNCLABS_API_KEY is not configured');
-    }
+
+    const SYNCLABS_API_KEY = getEnv('SYNCLABS_API_KEY');
 
     console.log('Checking lip sync job status:', job_id);
 
@@ -38,8 +42,8 @@ serve(async (req) => {
     console.log('Job status:', job.status);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         status: job.status,
         output_url: job.outputUrl,
         error: job.error,
@@ -50,9 +54,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Sync Labs status error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

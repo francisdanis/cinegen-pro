@@ -11,12 +11,16 @@ serve(async (req) => {
   }
 
   try {
-    const { source_face_url, target_video_url } = await req.json();
-    
-    const REPLICATE_API_KEY = Deno.env.get('REPLICATE_API_KEY');
-    if (!REPLICATE_API_KEY) {
-      throw new Error('REPLICATE_API_KEY is not configured');
-    }
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const { source_face_url, target_video_url, video_settings } = await req.json();
+
+    const REPLICATE_API_KEY = getEnv('REPLICATE_API_KEY');
 
     console.log('Starting face swap prediction...');
     console.log('Source face:', source_face_url);
@@ -37,7 +41,7 @@ serve(async (req) => {
         input: {
           source_image: source_face_url,
           target_video: target_video_url,
-          face_enhancer: 0.2, // Subtle enhancement for realism
+          face_enhancer: video_settings?.face_enhancer || 0.2, // Default to 0.2 if not provided
         },
       }),
     });
@@ -52,8 +56,8 @@ serve(async (req) => {
     console.log('Prediction started:', prediction.id);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         prediction_id: prediction.id,
         status: prediction.status,
       }),
@@ -63,9 +67,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Face swap error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

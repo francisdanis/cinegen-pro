@@ -11,12 +11,16 @@ serve(async (req) => {
   }
 
   try {
-    const { video_url, audio_url } = await req.json();
-    
-    const SYNCLABS_API_KEY = Deno.env.get('SYNCLABS_API_KEY');
-    if (!SYNCLABS_API_KEY) {
-      throw new Error('SYNCLABS_API_KEY is not configured');
-    }
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const { video_url, audio_url, video_settings } = await req.json();
+
+    const SYNCLABS_API_KEY = getEnv('SYNCLABS_API_KEY');
 
     console.log('Starting lip sync job...');
     console.log('Video URL:', video_url);
@@ -43,9 +47,10 @@ serve(async (req) => {
         ],
         options: {
           // Optimized padding for better mouth visibility
-          pads: [0, 10, 0, 0], // Increased bottom padding for chin area
+          pads: video_settings?.lip_sync_pads || [0, 10, 0, 0], // Increased bottom padding for chin area
           // Use optimized sync algorithm for faster processing
           output_format: 'mp4',
+          sync_mode: video_settings?.lip_sync_mode || 'cut_off',
         },
         webhookUrl: null, // We poll instead for faster response detection
       }),
@@ -61,8 +66,8 @@ serve(async (req) => {
     console.log('Lip sync job started:', job.id);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         job_id: job.id,
         status: job.status,
       }),
@@ -72,9 +77,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Lip sync error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

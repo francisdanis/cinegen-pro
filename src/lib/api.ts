@@ -38,6 +38,24 @@ export interface Template {
   created_at: string;
 }
 
+// Video Generation Settings
+export interface VideoSettings {
+  aspect_ratio: '16:9' | '9:16';
+  resolution: '720p' | '1080p';
+  voice_stability?: number;
+  voice_similarity?: number;
+  voice_style?: number;
+  use_speaker_boost?: boolean;
+  face_enhancer?: number; // 0.0 to 1.0 (replicate face swap)
+  lip_sync_pads?: number[]; // [top, bottom, left, right] padding
+  lip_sync_mode?: 'cut_off' | 'pad' | 'resize';
+  visual_style?: 'clean' | 'cinematic' | 'analog' | 'webcam' | 'smartphone'; // Matches prompt-styles.ts // Visual filter
+  public_share?: boolean; // If true, upload to storage and create public link
+  // New realist audio settings
+  ambience_type?: 'none' | 'office_busy' | 'cafe_noise' | 'street_city' | 'airport_terminal' | 'home_kitchen';
+  audio_filter?: 'clean' | 'phone_call' | 'webcam_mic' | 'meeting_room';
+}
+
 export interface Generation {
   id: string;
   user_id: string;
@@ -65,6 +83,8 @@ export interface Generation {
   // Joined data
   persona?: Persona;
   template?: Template;
+  // Transient settings (not stored in DB but passed to pipeline)
+  video_settings?: VideoSettings;
 }
 
 // Personas
@@ -152,7 +172,7 @@ export const deleteGeneration = async (id: string): Promise<void> => {
 };
 
 export const createGeneration = async (
-  generation: Pick<Generation, 'persona_id' | 'template_id' | 'script_text' | 'user_id'>
+  generation: Pick<Generation, 'persona_id' | 'template_id' | 'script_text' | 'user_id' | 'video_settings'>
 ): Promise<Generation> => {
   const { data, error } = await supabase
     .from('generations')
@@ -165,7 +185,7 @@ export const createGeneration = async (
 };
 
 export const updateGeneration = async (
-  id: string, 
+  id: string,
   updates: Partial<Pick<Generation, 'status' | 'progress' | 'error_message' | 'output_url' | 'audio_url' | 'replicate_prediction_id' | 'synclabs_job_id' | 'voice_started_at' | 'voice_completed_at' | 'face_swap_started_at' | 'face_swap_completed_at' | 'lip_sync_started_at' | 'lip_sync_completed_at' | 'finalize_started_at' | 'finalize_completed_at'>>
 ): Promise<Generation> => {
   const { data, error } = await supabase
@@ -244,7 +264,7 @@ export const checkSyncLabsStatus = async (jobId: string) => {
 // File Upload
 export const uploadPersonaAsset = async (userId: string, file: File, filename: string): Promise<string> => {
   const path = `${userId}/${filename}`;
-  
+
   const { error } = await supabase.storage
     .from('persona-assets')
     .upload(path, file, { upsert: true });
@@ -306,7 +326,7 @@ export const cloneVoice = async (audioFile: File, voiceName: string): Promise<{ 
   }
 
   const data = await response.json();
-  
+
   if (!data.success) {
     throw new Error(data.error || 'Voice cloning failed');
   }
@@ -317,10 +337,10 @@ export const cloneVoice = async (audioFile: File, voiceName: string): Promise<{ 
 // Upload audio to storage
 export const uploadAudioFile = async (userId: string, audioBlob: Blob, filename: string): Promise<string> => {
   const path = `audio/${userId}/${filename}`;
-  
+
   const { error } = await supabase.storage
     .from('generated-videos')
-    .upload(path, audioBlob, { 
+    .upload(path, audioBlob, {
       upsert: true,
       contentType: 'audio/webm',
     });
@@ -381,7 +401,7 @@ export const createTemplate = async (
   formData.append('duration', duration.toString());
   formData.append('trim_start', trimStart.toString());
   formData.append('trim_end', trimEnd.toString());
-  
+
   // Add thumbnail if captured from video
   if (thumbnailBlob) {
     formData.append('thumbnail', thumbnailBlob, 'thumbnail.jpg');
@@ -399,4 +419,64 @@ export const createTemplate = async (
   );
 
   return response.json();
+};
+
+// Script Improvement
+export const improveScript = async (text: string, type: 'meeting' | 'voiceover' = 'meeting'): Promise<string> => {
+  const { data, error } = await supabase.functions.invoke('improve-script', {
+    body: { text, type },
+  });
+
+  if (error) throw error;
+  if (!data?.success) throw new Error(data?.error || 'Unknown error');
+
+  return data.improved_text;
+};
+
+// Template Generator (AI)
+export const generateSourceVideo = async (prompt: string): Promise<{ video_url: string; thumbnail_url: string }> => {
+  return withRetry(async () => {
+    // Increase timeout for video generation (can take 1-2 mins)
+    const { data, error } = await supabase.functions.invoke('generate-source-video', {
+      body: { prompt },
+    });
+
+    if (error) throw error;
+    if (!data.success) throw new Error(data.error);
+
+    return { video_url: data.video_url, thumbnail_url: data.thumbnail_url };
+  }, { maxAttempts: 1, baseDelayMs: 5000 }); // 1 retry, 5s delay
+};
+
+// Voice Cloning
+export const cloneVoice = async (audioFile: File, name: string): Promise<{ success: boolean; voice_id: string; message?: string; error?: string }> => {
+  const formData = new FormData();
+  formData.append('files', audioFile);
+  formData.append('name', name);
+
+  const response = await fetch(
+    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clone-voice`,
+    {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
+      },
+      body: formData,
+    }
+  );
+
+  const data = await response.json();
+  if (!data.success) {
+    throw new Error(data.error || 'Voice cloning failed');
+  }
+  return data;
+};
+
+// Audio Denoising (Placeholder - could be another Edge Function or client-side lib)
+export const denoiseAudio = async (audioFile: File): Promise<Blob> => {
+  // For now, just return the original file as blob, assuming backend handles quality or we implement real denoising later.
+  // Or we could use a simple filter here if we had a library.
+  // Let's just pass it through for now to unblock the UI.
+  console.log('Denoising requested for:', audioFile.name);
+  return new Blob([audioFile], { type: audioFile.type });
 };

@@ -1,19 +1,23 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  ArrowLeft, 
-  ArrowRight, 
-  Check, 
-  Clock, 
-  Mic, 
-  Sparkles, 
-  Type,
-  User,
-  Film,
-  Play,
-  Loader2,
+import {
+  ArrowLeft,
+  ArrowRight,
   Bell,
-  Eye
+  Check,
+  Eye,
+  Film,
+  Headphones,
+  Loader2,
+  Mic,
+  Play,
+  Sparkles,
+  Trash2,
+  Type,
+  Upload,
+  User,
+  Wand2,
+  Clock // Assuming Clock was used or intended
 } from "lucide-react";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { Button } from "@/components/ui/button";
@@ -29,14 +33,19 @@ import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { useGenerationTiming } from "@/hooks/useGenerationTiming";
-import { 
-  fetchPersonas, 
-  fetchTemplates, 
+import {
+  fetchPersonas,
+  fetchTemplates,
   createGeneration,
   uploadAudioFile,
-  Persona, 
-  Template
+  Persona,
+  Template,
+  VideoSettings,
+  improveScript,
+  deleteTemplate
 } from "@/lib/api";
+import { AdvancedSettings } from "@/components/generation/AdvancedSettings";
+import { TemplateGenerator } from "@/components/generation/TemplateGenerator";
 import { toast } from "sonner";
 
 const generationSteps: ProgressStep[] = [
@@ -57,6 +66,7 @@ export const Generate = () => {
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
+  const [generationMode, setGenerationMode] = useState<"template" | "ai_native" | "audio_only">("template");
   const [selectedPersona, setSelectedPersona] = useState<Persona | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   const [inputMode, setInputMode] = useState<"text" | "audio">("text");
@@ -64,9 +74,19 @@ export const Generate = () => {
   const [estimatedDuration, setEstimatedDuration] = useState(0);
   const [recordedAudio, setRecordedAudio] = useState<{ blob: Blob; duration: number } | null>(null);
   const [generationId, setGenerationId] = useState<string | null>(null);
-  const [generationStartTime, setGenerationStartTime] = useState<number>(0);
+
+
   const [showVideoPreview, setShowVideoPreview] = useState(false);
-  
+  const [videoSettings, setVideoSettings] = useState<VideoSettings>({
+    voice_stability: 0.5,
+    voice_similarity: 0.75,
+    face_enhancer: 0.2,
+    lip_sync_pads: [0, 10, 0, 0],
+    public_share: false,
+    visual_style: 'clean',
+    ambience_type: 'none',
+  });
+
   // Subscribe to realtime updates for the current generation
   const realtimeGeneration = useRealtimeGeneration(generationId);
 
@@ -99,9 +119,9 @@ export const Generate = () => {
   // Track realtime updates to detect completion/failure
   useEffect(() => {
     if (!realtimeGeneration.generation) return;
-    
+
     const gen = realtimeGeneration.generation;
-    
+
     if (gen.status === 'completed' && gen.output_url && wizardStep === 'generating') {
       setWizardStep('complete');
       toast.success("Video generated successfully!");
@@ -117,18 +137,27 @@ export const Generate = () => {
   }, [realtimeGeneration.generation?.status, realtimeGeneration.generation?.output_url, wizardStep, notifications, selectedPersona, selectedTemplate]);
 
   const canProceedToTemplate = selectedPersona !== null;
-  const canProceedToScript = selectedTemplate !== null;
-  const canGenerateText = 
-    selectedPersona && 
-    selectedTemplate && 
-    scriptText.trim() && 
+  const canProceedToTemplate = selectedPersona !== null;
+  const canProceedToScript = selectedTemplate !== null || (generationMode === 'audio_only' && selectedPersona !== null);
+  const canGenerateText =
+    selectedPersona &&
+    selectedTemplate &&
+    scriptText.trim() &&
     estimatedDuration <= selectedTemplate.duration;
-  const canGenerateAudio = 
-    selectedPersona && 
-    selectedTemplate && 
-    recordedAudio && 
+  const canGenerateAudio =
+    selectedPersona &&
+    selectedTemplate &&
+    recordedAudio &&
     recordedAudio.duration <= selectedTemplate.duration;
   const canGenerate = inputMode === "text" ? canGenerateText : canGenerateAudio;
+
+  const [includeVideo, setIncludeVideo] = useState(true);
+
+  // Sync includeVideo with mode (Audio Only mode forces video off)
+  useEffect(() => {
+    if (generationMode === 'audio_only') setIncludeVideo(false);
+    else setIncludeVideo(true);
+  }, [generationMode]);
 
   const handleStartGeneration = async () => {
     if (!user || !selectedPersona || !selectedTemplate) return;
@@ -153,13 +182,18 @@ export const Generate = () => {
       }
 
       // Create generation record
+      // If includeVideo is false, force mode to 'audio_only' for backend
+      const effectiveMode = !includeVideo ? 'audio_only' : generationMode;
+
       const generation = await createGeneration({
         user_id: user.id,
         persona_id: selectedPersona.id,
         template_id: selectedTemplate.id,
         script_text: inputMode === "text" ? scriptText : null,
+        video_settings: videoSettings,
+        mode: effectiveMode
       });
-      
+
       setGenerationId(generation.id);
 
       // Start the server-side pipeline
@@ -172,6 +206,7 @@ export const Generate = () => {
         template: selectedTemplate,
         scriptText: inputMode === "text" ? scriptText : "",
         preRecordedAudioUrl: audioUrl,
+        // Pipeline hook will pull settings from the generation object passed above
       }).then(() => {
         // Pipeline completed via direct response
         setWizardStep("complete");
@@ -231,49 +266,152 @@ export const Generate = () => {
             exit={{ opacity: 0, x: -20 }}
             className="space-y-6"
           >
-            <div className="text-center mb-8">
-              <h2 className="text-2xl font-bold text-foreground mb-2">Select Persona</h2>
-              <p className="text-muted-foreground">Choose the face and voice for your video</p>
+            {/* Mode Selection Tab */}
+            <div className="flex gap-4 border-b border-border pb-2 mb-6">
+              <button
+                onClick={() => { setGenerationMode('template'); resetWizard(); }}
+                className={`pb-2 px-1 text-sm font-medium transition-colors ${generationMode === 'template' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Template Mode
+              </button>
+              <button
+                onClick={() => { setGenerationMode('ai_native'); resetWizard(); }}
+                className={`pb-2 px-1 text-sm font-medium transition-colors ${generationMode === 'ai_native' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                AI Photo Mode 📸
+              </button>
+              <button
+                onClick={() => { setGenerationMode('audio_only'); resetWizard(); }}
+                className={`pb-2 px-1 text-sm font-medium transition-colors ${generationMode === 'audio_only' ? 'border-b-2 border-primary text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                Audio Studio 🎙️
+              </button>
             </div>
 
-            {personas.length === 0 ? (
-              <div className="text-center py-12">
-                <User className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
-                <p className="text-muted-foreground mb-4">No personas yet. Create one first!</p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                {personas.map((persona) => (
-                  <button
-                    key={persona.id}
-                    onClick={() => setSelectedPersona(persona)}
-                    className={`p-4 rounded-xl border-2 transition-all ${
-                      selectedPersona?.id === persona.id
+            <div className="text-center mb-8">
+              <h2 className="text-2xl font-bold text-foreground mb-2">
+                {generationMode === 'template' ? 'Select Persona' :
+                  generationMode === 'audio_only' ? 'Select Voice Source' : 'Upload Source Photo'}
+              </h2>
+              <p className="text-muted-foreground">
+                {generationMode === 'template' ? 'Choose the face and voice for your video' :
+                  generationMode === 'audio_only' ? 'Choose or clone a voice for your audio track' : 'Upload a photo to animate (AI Native)'}
+              </p>
+            </div>
+
+            {generationMode === 'template' ? (
+                  ))}
+          </div>
+        ) : generationMode === 'audio_only' ? (
+          // AUDIO STUDIO MODE
+          <div className="space-y-6">
+            {/* Option 1: Use Existing Persona Voice */}
+            <div>
+              <h3 className="text-lg font-medium text-foreground mb-4">Select Voice Persona</h3>
+              {personas.length === 0 ? (
+                <div className="text-center py-8 border-2 border-dashed border-border rounded-xl">
+                  <User className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
+                  <p className="text-muted-foreground">No personas found.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {personas.map((persona) => (
+                    <button
+                      key={persona.id}
+                      onClick={() => setSelectedPersona(persona)}
+                      className={`p-4 rounded-xl border-2 transition-all ${selectedPersona?.id === persona.id
                         ? "border-primary bg-primary/10"
                         : "border-border hover:border-primary/30 bg-card"
-                    }`}
-                  >
-                    <div className="w-20 h-20 rounded-xl bg-muted flex items-center justify-center mx-auto mb-3 overflow-hidden">
-                      {persona.thumbnail_url ? (
-                        <img
-                          src={persona.thumbnail_url}
-                          alt={persona.name}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <User className="w-10 h-10 text-muted-foreground" />
-                      )}
-                    </div>
-                    <p className="font-medium text-foreground text-center">{persona.name}</p>
-                    {selectedPersona?.id === persona.id && (
-                      <div className="mt-2 flex justify-center">
-                        <Check className="w-5 h-5 text-primary" />
+                        }`}
+                    >
+                      <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-2 overflow-hidden">
+                        {persona.thumbnail_url ? (
+                          <img
+                            src={persona.thumbnail_url}
+                            alt={persona.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <User className="w-6 h-6 text-muted-foreground" />
+                        )}
                       </div>
-                    )}
-                  </button>
-                ))}
+                      <p className="font-medium text-foreground text-center text-sm">{persona.name}</p>
+                      {selectedPersona?.id === persona.id && (
+                        <div className="mt-2 flex justify-center">
+                          <Check className="w-4 h-4 text-primary" />
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {generationMode === 'audio_only' && (
+              // AUDIO STUDIO MODE
+              <div className="space-y-6 mt-8 border-t border-border pt-8">
+                <div className="flex items-center gap-2 mb-4">
+                  <Headphones className="w-5 h-5 text-primary" />
+                  <h3 className="text-lg font-medium text-foreground">Audio Studio: Select Voice Source</h3>
+                </div>
+
+                {/* Option 1: Use Existing Persona Voice */}
+                <div>
+                  <h4 className="text-sm font-medium text-muted-foreground mb-3">Use Existing Persona Voice</h4>
+                  {personas.length === 0 ? (
+                    <div className="text-center py-8 border-2 border-dashed border-border rounded-xl">
+                      <User className="w-10 h-10 mx-auto text-muted-foreground mb-2" />
+                      <p className="text-muted-foreground">No personas found.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                      {personas.map((persona) => (
+                        <button
+                          key={persona.id}
+                          onClick={() => setSelectedPersona(persona)}
+                          className={`p-4 rounded-xl border-2 transition-all ${selectedPersona?.id === persona.id
+                            ? "border-primary bg-primary/10"
+                            : "border-border hover:border-primary/30 bg-card"
+                            }`}
+                        >
+                          <div className="w-12 h-12 rounded-full bg-muted flex items-center justify-center mx-auto mb-2 overflow-hidden">
+                            {persona.thumbnail_url ? (
+                              <img
+                                src={persona.thumbnail_url}
+                                alt={persona.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <User className="w-6 h-6 text-muted-foreground" />
+                            )}
+                          </div>
+                          <p className="font-medium text-foreground text-center text-sm">{persona.name}</p>
+                          {selectedPersona?.id === persona.id && (
+                            <div className="mt-2 flex justify-center">
+                              <Check className="w-4 h-4 text-primary" />
+                            </div>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Option 2: Clone New Voice (Quick Access) */}
+                <div className="border-t border-border pt-6">
+                  <h4 className="text-sm font-medium text-muted-foreground mb-3">Or Clone New Voice</h4>
+                  <Button
+                    variant="outline"
+                    className="w-full py-8 border-dashed hover:border-primary/50"
+                    onClick={() => window.location.href = '/personas?create=true'}
+                  >
+                    <Mic className="w-6 h-6 mr-2 text-primary" />
+                    Create New Voice Clone
+                  </Button>
+                </div>
               </div>
             )}
+
 
             <div className="flex justify-end pt-6">
               <Button
@@ -285,7 +423,7 @@ export const Generate = () => {
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </div>
-          </motion.div>
+          </motion.div >
         );
 
       case "template":
@@ -302,14 +440,18 @@ export const Generate = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* AI Generator Button */}
+              <div className="md:col-span-3 flex justify-end mb-2">
+                <TemplateGenerator userId={user?.id || ''} onTemplateCreated={loadData} />
+              </div>
+
               {templates.map((template) => (
                 <div
                   key={template.id}
-                  className={`rounded-xl border-2 overflow-hidden transition-all cursor-pointer ${
-                    selectedTemplate?.id === template.id
-                      ? "border-primary ring-2 ring-primary/30"
-                      : "border-border hover:border-primary/30"
-                  }`}
+                  className={`rounded-xl border-2 overflow-hidden transition-all cursor-pointer ${selectedTemplate?.id === template.id
+                    ? "border-primary ring-2 ring-primary/30"
+                    : "border-border hover:border-primary/30"
+                    }`}
                   onClick={() => setSelectedTemplate(template)}
                 >
                   <div className="relative aspect-video group">
@@ -327,9 +469,30 @@ export const Generate = () => {
                       }}
                       className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
                     >
-                      <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/90 text-primary-foreground text-sm font-medium">
-                        <Eye className="w-4 h-4" />
-                        Preview Video
+                      <div className="flex gap-2">
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/90 text-primary-foreground text-sm font-medium">
+                          <Eye className="w-4 h-4" />
+                          Preview
+                        </div>
+                        <Button
+                          variant="destructive"
+                          size="icon"
+                          className="h-9 w-9"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            if (confirm("Are you sure you want to delete this template?")) {
+                              try {
+                                await deleteTemplate(template.id);
+                                toast.success("Template deleted");
+                                loadData();
+                              } catch (error) {
+                                toast.error("Failed to delete template");
+                              }
+                            }
+                          }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
                       </div>
                     </button>
                     <div className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-black/70 backdrop-blur-sm flex items-center gap-1">
@@ -391,22 +554,20 @@ export const Generate = () => {
             <div className="flex justify-center gap-4 mb-6">
               <button
                 onClick={() => setInputMode("text")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                  inputMode === "text"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${inputMode === "text"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 <Type className="w-4 h-4" />
                 Text to Speech
               </button>
               <button
                 onClick={() => setInputMode("audio")}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                  inputMode === "audio"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted text-muted-foreground hover:text-foreground"
-                }`}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${inputMode === "audio"
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:text-foreground"
+                  }`}
               >
                 <Mic className="w-4 h-4" />
                 Record Audio
@@ -422,7 +583,52 @@ export const Generate = () => {
                   placeholder="Enter your script here... The AI will synthesize speech from this text using your persona's cloned voice."
                   className="min-h-[200px] bg-muted border-border resize-none"
                 />
-                
+                <div className="flex justify-end pt-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      if (!scriptText.trim()) return;
+                      const toastId = toast.loading("Improving script...");
+                      try {
+                        const improved = await improveScript(scriptText);
+                        setScriptText(improved);
+                        toast.success("Script improved!", { id: toastId });
+                      } catch (err) {
+                        toast.error("Failed to improve script", { id: toastId });
+                      }
+                    }}
+                    disabled={!scriptText.trim() || loading}
+                    className="gap-2 text-xs"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    Enhance with AI
+                  </Button>
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      if (!scriptText.trim()) return;
+                      const toastId = toast.loading("Improving script...");
+                      try {
+                        const improved = await improveScript(scriptText);
+                        setScriptText(improved);
+                        toast.success("Script improved!", { id: toastId });
+                      } catch (err) {
+                        toast.error("Failed to improve script", { id: toastId });
+                      }
+                    }}
+                    disabled={!scriptText.trim() || loading}
+                    className="gap-2 text-xs"
+                  >
+                    <Wand2 className="w-3 h-3" />
+                    Enhance with AI
+                  </Button>
+                </div>
+                />
+
                 {/* Voice Preview Button */}
                 <div className="flex items-center justify-between">
                   <VoicePreview
@@ -448,6 +654,37 @@ export const Generate = () => {
                     Audio recorded ({Math.round(recordedAudio.duration)}s)
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Advanced Settings */}
+            <div className="pt-2">
+              <AdvancedSettings
+                settings={videoSettings}
+                onSettingsChange={setVideoSettings}
+              />
+            </div>
+
+            {/* Video Generation Toggle */}
+            {generationMode !== 'audio_only' && (
+              <div
+                className={`flex items-center justify-between p-4 rounded-xl border transition-all mt-4 cursor-pointer ${includeVideo ? 'bg-primary/5 border-primary/20' : 'bg-muted/30 border-border'}`}
+                onClick={() => setIncludeVideo(!includeVideo)}
+              >
+                <div className="flex items-center gap-3">
+                  <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${includeVideo ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+                    {includeVideo ? <Film className="w-5 h-5" /> : <Headphones className="w-5 h-5" />}
+                  </div>
+                  <div>
+                    <p className="font-medium text-foreground">{includeVideo ? 'Generate Video Loop' : 'Audio Only Mode'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {includeVideo ? 'Creates a full video with face-swap & lip-sync' : 'Skips video generation (Faster processing)'}
+                    </p>
+                  </div>
+                </div>
+                <div className={`w-6 h-6 rounded border flex items-center justify-center transition-colors ${includeVideo ? 'bg-primary border-primary' : 'border-muted-foreground'}`}>
+                  {includeVideo && <Check className="w-4 h-4 text-primary-foreground" />}
+                </div>
               </div>
             )}
 
@@ -507,7 +744,7 @@ export const Generate = () => {
             <div className="max-w-2xl mx-auto">
               <DetailedProgress
                 steps={generationSteps}
-                currentStep={realtimeGeneration.generation?.progress 
+                currentStep={realtimeGeneration.generation?.progress
                   ? Math.floor(realtimeGeneration.generation.progress / 25)
                   : pipeline.state.step}
                 progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
@@ -543,8 +780,8 @@ export const Generate = () => {
 
             {/* Cancel Button */}
             <div className="text-center pt-4">
-              <Button 
-                variant="ghost" 
+              <Button
+                variant="ghost"
                 className="text-muted-foreground"
                 onClick={handleCancelGeneration}
               >
@@ -611,7 +848,7 @@ export const Generate = () => {
                     <p className="text-sm text-muted-foreground">with {selectedPersona?.name}</p>
                   </div>
                   {pipeline.state.outputUrl && (
-                    <Button 
+                    <Button
                       className="btn-primary-glow"
                       onClick={() => {
                         const link = document.createElement('a');
@@ -653,20 +890,19 @@ export const Generate = () => {
             ].map((item, index) => {
               const Icon = item.icon;
               const isActive = wizardStep === item.step;
-              const isPast = 
+              const isPast =
                 (item.step === "persona" && ["template", "script"].includes(wizardStep)) ||
                 (item.step === "template" && wizardStep === "script");
 
               return (
                 <div key={item.step} className="flex items-center">
                   <div
-                    className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${
-                      isActive
-                        ? "bg-primary text-primary-foreground"
-                        : isPast
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all ${isActive
+                      ? "bg-primary text-primary-foreground"
+                      : isPast
                         ? "bg-primary/20 text-primary"
                         : "bg-muted text-muted-foreground"
-                    }`}
+                      }`}
                   >
                     <Icon className="w-4 h-4" />
                     <span className="text-sm font-medium hidden sm:inline">{item.label}</span>

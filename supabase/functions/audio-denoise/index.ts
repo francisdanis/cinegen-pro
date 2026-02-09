@@ -18,10 +18,14 @@ serve(async (req) => {
       throw new Error('Audio file is required');
     }
 
-    const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
-    if (!ELEVENLABS_API_KEY) {
-      throw new Error('ELEVENLABS_API_KEY is not configured');
-    }
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const ELEVENLABS_API_KEY = getEnv('ELEVENLABS_API_KEY');
 
     console.log(`Denoising audio: ${audioFile.name}, size: ${audioFile.size} bytes`);
 

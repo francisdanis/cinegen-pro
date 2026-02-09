@@ -20,10 +20,14 @@ serve(async (req) => {
       throw new Error('Audio file and voice name are required');
     }
 
-    const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
-    if (!ELEVENLABS_API_KEY) {
-      throw new Error('ELEVENLABS_API_KEY is not configured');
-    }
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const ELEVENLABS_API_KEY = getEnv('ELEVENLABS_API_KEY');
 
     console.log(`Cloning voice: ${voiceName}`);
     console.log(`Audio file: ${audioFile.name}, size: ${audioFile.size} bytes`);
@@ -33,7 +37,7 @@ serve(async (req) => {
     apiFormData.append('name', voiceName);
     apiFormData.append('description', description);
     apiFormData.append('files', audioFile);
-    
+
     // Optional: Add labels for organization
     apiFormData.append('labels', JSON.stringify({ source: 'cinegen' }));
 

@@ -18,9 +18,17 @@ serve(async (req) => {
       throw new Error('Email and password are required');
     }
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    // Create Supabase client with Service Role Key (required for admin actions)
+    const supabaseUrl = getEnv('SUPABASE_URL');
+    const supabaseServiceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+
     const supabase = createClient(supabaseUrl, supabaseServiceKey, {
       auth: {
         autoRefreshToken: false,

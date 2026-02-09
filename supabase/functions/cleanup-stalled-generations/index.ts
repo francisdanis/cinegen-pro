@@ -24,9 +24,16 @@ serve(async (req) => {
   }
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const supabaseUrl = getEnv('SUPABASE_URL');
+    const supabaseServiceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
+
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     console.log('Starting cleanup of stalled generations...');
@@ -37,9 +44,9 @@ serve(async (req) => {
     // Find stalled generations (in processing states but not updated recently)
     const processingStatuses = [
       'pending',
-      'voice_synthesis', 
-      'face_mapping', 
-      'lip_sync', 
+      'voice_synthesis',
+      'face_mapping',
+      'lip_sync',
       'finalizing'
     ];
 
@@ -57,10 +64,10 @@ serve(async (req) => {
     if (!stalledGenerations || stalledGenerations.length === 0) {
       console.log('No stalled generations found');
       return new Response(
-        JSON.stringify({ 
-          success: true, 
+        JSON.stringify({
+          success: true,
           message: 'No stalled generations found',
-          processed: 0 
+          processed: 0
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
@@ -110,8 +117,8 @@ serve(async (req) => {
     console.log(`Cleanup complete. Marked ${results.markedFailed} as failed.`);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         message: `Processed ${stalledGenerations.length} stalled generations`,
         results,
       }),
@@ -121,9 +128,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Cleanup error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

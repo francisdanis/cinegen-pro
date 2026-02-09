@@ -11,12 +11,16 @@ serve(async (req) => {
   }
 
   try {
-    const { text, voice_id } = await req.json();
-    
-    const ELEVENLABS_API_KEY = Deno.env.get('ELEVENLABS_API_KEY');
-    if (!ELEVENLABS_API_KEY) {
-      throw new Error('ELEVENLABS_API_KEY is not configured');
-    }
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
+    const { text, voice_id, video_settings } = await req.json();
+
+    const ELEVENLABS_API_KEY = getEnv('ELEVENLABS_API_KEY');
 
     // If no voice_id provided, use a default voice
     const selectedVoiceId = voice_id || 'JBFqnCBsd6RMkjVDRZzb'; // George voice
@@ -35,10 +39,10 @@ serve(async (req) => {
           text,
           model_id: 'eleven_multilingual_v2',
           voice_settings: {
-            stability: 0.5,
-            similarity_boost: 0.75,
-            style: 0.5,
-            use_speaker_boost: true,
+            stability: video_settings?.voice_stability || 0.5,
+            similarity_boost: video_settings?.voice_similarity || 0.75,
+            style: video_settings?.voice_style || 0.0,
+            use_speaker_boost: video_settings?.use_speaker_boost ?? true,
           },
         }),
       }
@@ -51,15 +55,15 @@ serve(async (req) => {
     }
 
     const audioBuffer = await response.arrayBuffer();
-    
+
     // Convert to base64 for storage
     const base64Audio = btoa(
       new Uint8Array(audioBuffer).reduce((data, byte) => data + String.fromCharCode(byte), '')
     );
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         audio_base64: base64Audio,
         content_type: 'audio/mpeg'
       }),
@@ -69,9 +73,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Voice synthesis error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

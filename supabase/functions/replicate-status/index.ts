@@ -11,12 +11,16 @@ serve(async (req) => {
   }
 
   try {
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
     const { prediction_id } = await req.json();
-    
-    const REPLICATE_API_KEY = Deno.env.get('REPLICATE_API_KEY');
-    if (!REPLICATE_API_KEY) {
-      throw new Error('REPLICATE_API_KEY is not configured');
-    }
+
+    const REPLICATE_API_KEY = getEnv('REPLICATE_API_KEY');
 
     console.log('Checking prediction status:', prediction_id);
 
@@ -38,8 +42,8 @@ serve(async (req) => {
     console.log('Prediction status:', prediction.status);
 
     return new Response(
-      JSON.stringify({ 
-        success: true, 
+      JSON.stringify({
+        success: true,
         status: prediction.status,
         output: prediction.output,
         error: prediction.error,
@@ -50,9 +54,9 @@ serve(async (req) => {
   } catch (error) {
     console.error('Replicate status error:', error);
     return new Response(
-      JSON.stringify({ 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Unknown error' 
+      JSON.stringify({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
       }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

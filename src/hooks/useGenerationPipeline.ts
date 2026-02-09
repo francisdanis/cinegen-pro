@@ -51,6 +51,7 @@ export const useGenerationPipeline = () => {
           generation_id: generation.id,
           script_text: scriptText || null,
           pre_recorded_audio_url: preRecordedAudioUrl || null,
+          video_settings: generation.video_settings,
         },
       });
 
@@ -74,10 +75,10 @@ export const useGenerationPipeline = () => {
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed';
-      setState(prev => ({ 
-        ...prev, 
+      setState(prev => ({
+        ...prev,
         status: 'failed',
-        error: { step: prev.step, message: errorMessage } 
+        error: { step: prev.step, message: errorMessage }
       }));
 
       throw error;

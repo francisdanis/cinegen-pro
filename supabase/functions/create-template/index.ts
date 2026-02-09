@@ -29,9 +29,16 @@ serve(async (req) => {
 
     console.log(`Creating template: ${name}, duration: ${duration}s, trim: ${trimStart}-${trimEnd}, hasThumbnail: ${!!thumbnailFile}`);
 
+    // Helper to getenv or throw
+    const getEnv = (key: string) => {
+      const val = Deno.env.get(key);
+      if (!val) throw new Error(`${key} is not configured`);
+      return val;
+    };
+
     // Initialize Supabase client
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseUrl = getEnv('SUPABASE_URL');
+    const supabaseServiceKey = getEnv('SUPABASE_SERVICE_ROLE_KEY');
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // Generate unique filename
@@ -104,7 +111,7 @@ serve(async (req) => {
       `;
 
       const svgBuffer = new TextEncoder().encode(placeholderSvg);
-      
+
       const { error: svgError } = await supabase.storage
         .from('generated-videos')
         .upload(thumbnailPath.replace('.jpg', '.svg'), svgBuffer, {
