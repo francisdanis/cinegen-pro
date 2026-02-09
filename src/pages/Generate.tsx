@@ -28,6 +28,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useGenerationPipeline } from "@/hooks/useGenerationPipeline";
 import { useRealtimeGeneration } from "@/hooks/useRealtimeGeneration";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
+import { useGenerationTiming } from "@/hooks/useGenerationTiming";
 import { 
   fetchPersonas, 
   fetchTemplates, 
@@ -51,6 +52,7 @@ export const Generate = () => {
   const { user } = useAuth();
   const pipeline = useGenerationPipeline();
   const notifications = usePushNotifications();
+  const timing = useGenerationTiming();
   const [wizardStep, setWizardStep] = useState<WizardStep>("persona");
   const [personas, setPersonas] = useState<Persona[]>([]);
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -484,10 +486,15 @@ export const Generate = () => {
                 progress={realtimeGeneration.generation?.progress ?? pipeline.state.progress}
                 startTime={generationStartTime}
                 error={pipeline.state.error}
+                historicalEstimates={timing.getStepEstimates}
+                hasHistoricalData={timing.hasHistoricalData}
               />
               {realtimeGeneration.isSubscribed && (
-                <p className="text-xs text-center text-muted-foreground mt-4">
+                <p className="text-xs text-center text-muted-foreground mt-4 flex items-center justify-center gap-2">
                   🔴 Live updates enabled
+                  {timing.hasHistoricalData && (
+                    <span className="text-primary">• Estimates based on {timing.dataPoints} past generations</span>
+                  )}
                 </p>
               )}
             </div>
