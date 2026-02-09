@@ -448,35 +448,4 @@ export const generateSourceVideo = async (prompt: string): Promise<{ video_url: 
   }, { maxAttempts: 1, baseDelayMs: 5000 }); // 1 retry, 5s delay
 };
 
-// Voice Cloning
-export const cloneVoice = async (audioFile: File, name: string): Promise<{ success: boolean; voice_id: string; message?: string; error?: string }> => {
-  const formData = new FormData();
-  formData.append('files', audioFile);
-  formData.append('name', name);
 
-  const response = await fetch(
-    `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clone-voice`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-      },
-      body: formData,
-    }
-  );
-
-  const data = await response.json();
-  if (!data.success) {
-    throw new Error(data.error || 'Voice cloning failed');
-  }
-  return data;
-};
-
-// Audio Denoising (Placeholder - could be another Edge Function or client-side lib)
-export const denoiseAudio = async (audioFile: File): Promise<Blob> => {
-  // For now, just return the original file as blob, assuming backend handles quality or we implement real denoising later.
-  // Or we could use a simple filter here if we had a library.
-  // Let's just pass it through for now to unblock the UI.
-  console.log('Denoising requested for:', audioFile.name);
-  return new Blob([audioFile], { type: audioFile.type });
-};
